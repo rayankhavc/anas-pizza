@@ -41,6 +41,9 @@ const NEUTRE = {
   prix: {},
   livraison: {},
   etablissement: {},
+  horaires: {},
+  textes: {},
+  zone: null,
   maj: null,
   par: null
 };
@@ -58,6 +61,9 @@ function normaliser(brut) {
     prix: (p.prix && typeof p.prix === 'object') ? p.prix : {},
     livraison: (p.livraison && typeof p.livraison === 'object') ? p.livraison : {},
     etablissement: (p.etablissement && typeof p.etablissement === 'object') ? p.etablissement : {},
+    horaires: (p.horaires && typeof p.horaires === 'object') ? p.horaires : {},
+    textes: (p.textes && typeof p.textes === 'object') ? p.textes : {},
+    zone: Array.isArray(p.zone) ? p.zone : null,
     maj: p.maj || null,
     par: p.par || null
   };
@@ -274,8 +280,16 @@ function livraisonPilotee(pilotage, base) {
   const l = (pilotage && pilotage.livraison) || {};
   return {
     minimum: Number.isInteger(l.minimum) && l.minimum >= 0 ? l.minimum : base.minimum,
-    frais: Number.isInteger(l.frais) && l.frais >= 0 ? l.frais : base.frais
+    frais: Number.isInteger(l.frais) && l.frais >= 0 ? l.frais : base.frais,
+    communes: zoneValide(pilotage && pilotage.zone) || base.communes || []
   };
+}
+
+/** La zone de livraison du pilotage, si elle est utilisable. */
+function zoneValide(z) {
+  if (!Array.isArray(z)) return null;
+  const ok = z.filter((c) => c && /^\d{5}$/.test(c.cp) && typeof c.nom === 'string' && c.nom.trim());
+  return ok.length ? ok.map((c) => ({ cp: c.cp, nom: c.nom.trim() })) : null;
 }
 
 /* --------------------------------------------------------------------------
@@ -288,7 +302,10 @@ function livraisonPilotee(pilotage, base) {
    serveur qui les lisent ici. Un seul endroit sait ce qu'elles valent. */
 const COORDONNEES = {
   telephone: '0259100198',
-  email: 'anas.pizza.original@gmail.com'
+  email: 'anas.pizza.original@gmail.com',
+  rue: '10 allée Duguay Trouin',
+  cp: '44000',
+  ville: 'Nantes'
 };
 
 /** « 0259100198 » → « 02 59 10 01 98 ». */
@@ -313,12 +330,186 @@ function coordonnees(pilotage) {
   const telephone = normaliserTelephone(e.telephone) || COORDONNEES.telephone;
   const email = typeof e.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.email)
     ? e.email.trim() : COORDONNEES.email;
+  const a = e.adresse || {};
+  const adresseValide = typeof a.rue === 'string' && a.rue.trim().length >= 5 &&
+    /^\d{5}$/.test(a.cp) && typeof a.ville === 'string' && a.ville.trim().length >= 2;
+  const rue = adresseValide ? a.rue.trim() : COORDONNEES.rue;
+  const cp = adresseValide ? a.cp : COORDONNEES.cp;
+  const ville = adresseValide ? a.ville.trim() : COORDONNEES.ville;
   return {
     telephone,
     lisible: telLisible(telephone),
     international: telInternational(telephone),
-    email
+    email,
+    rue, cp, ville,
+    adresse: rue + ', ' + cp + ' ' + ville,
+    demenage: rue !== COORDONNEES.rue || cp !== COORDONNEES.cp || ville !== COORDONNEES.ville
   };
+}
+
+/* Les formes sous lesquelles l'adresse d'origine est écrite dans les pages,
+   et ce qu'elles deviennent. Les phrases qui décrivent le quartier — « entre
+   le Cours des 50 Otages et le quartier Bouffay » — ne survivent pas à un
+   déménagement : elles sont retirées plutôt que laissées fausses. */
+const encoderCarte = (s) => encodeURIComponent(s).replace(/%20/g, '+');
+
+function remplacementsAdresse(c) {
+  if (!c.demenage) return [];
+  const o = COORDONNEES;
+  const r = [
+    ['Au ' + o.rue + ', ' + o.cp + ' ' + o.ville + ', en plein centre-ville, à quelques minutes à pied ' +
+      'du Cours des 50 Otages et du quartier Bouffay.', 'Au ' + c.adresse + '.'],
+    ['Au ' + o.rue + ', entre le Cours des 50 Otages et le quartier Bouffay,', 'Au ' + c.rue + ','],
+    ['Notre devanture, allée Duguay Trouin', 'Notre devanture, ' + c.rue],
+    [encoderCarte(o.rue + ' ' + o.cp + ' ' + o.ville), encoderCarte(c.rue + ' ' + c.cp + ' ' + c.ville)],
+    [o.rue + ', ' + o.cp + ' ' + o.ville, c.adresse],
+    [o.rue + ' — ' + o.cp + ' ' + o.ville, c.rue + ' — ' + c.cp + ' ' + c.ville],
+    [o.rue + ' à ' + o.ville, c.rue + ' à ' + c.ville],
+    [o.rue + ', ' + o.ville, c.rue + ', ' + c.ville],
+    [o.rue, c.rue]
+  ];
+  return r.sort((a, b) => b[0].length - a[0].length);
+}
+
+/** Applique des paires [ancien, neuf] à un texte, les plus longues d'abord. */
+function remplacer(texte, paires) {
+  for (const [a, n] of paires) texte = texte.split(a).join(n);
+  return texte;
+}
+
+/* --------------------------------------------------------------------------
+   Horaires
+   -------------------------------------------------------------------------- */
+
+/* Deux horaires qui ne se confondent pas :
+
+   - celui de la SALLE, jour par jour — ouvert, fermé, et de quelle heure à
+     quelle heure. Une nuit qui passe minuit appartient au jour où elle a
+     commencé : le samedi 1h du matin, c'est encore le service du vendredi ;
+   - ceux de la COMMANDE EN LIGNE, un par mode : on livre jusqu'à minuit, on
+     prend l'emporter jusqu'à 1h30, pour avoir le temps de préparer avant la
+     fermeture à 2h.
+
+   Une commande en ligne n'est acceptée que si les deux disent oui : dans le
+   créneau de son mode ET pendant l'ouverture de la salle. Sinon, un lundi
+   déclaré fermé prendrait quand même des livraisons — payées, et que
+   personne ne prépare. */
+
+const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+const ORDRE_JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+const SALLE = { ouverture: '11:30', fermeture: '02:00' };
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const minutesDe = (hhmm) => {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + m;
+};
+
+/**
+ * Les horaires en vigueur, complets et sûrs, quoi que contienne le pilotage.
+ * @param {Object} creneauxBase  les créneaux d'origine (carte.livraison.creneaux)
+ */
+function horairesEnVigueur(pilotage, creneauxBase) {
+  const h = (pilotage && pilotage.horaires) || {};
+  const source = h.jours || {};
+  const jours = {};
+  for (const j of ORDRE_JOURS) {
+    const x = source[j] || {};
+    const heuresValides = HHMM.test(x.ouverture) && HHMM.test(x.fermeture) &&
+      x.ouverture !== x.fermeture;
+    jours[j] = {
+      ferme: x.ferme === true,
+      ouverture: heuresValides ? x.ouverture : SALLE.ouverture,
+      fermeture: heuresValides ? x.fermeture : SALLE.fermeture
+    };
+  }
+  // Une semaine entièrement fermée ne peut être qu'une erreur de saisie : on
+  // ne laisse pas une case cochée de trop fermer la boutique pour de bon.
+  if (ORDRE_JOURS.every((j) => jours[j].ferme)) {
+    for (const j of ORDRE_JOURS) jours[j] = { ferme: false, ouverture: SALLE.ouverture, fermeture: SALLE.fermeture };
+  }
+
+  const creneau = (mode) => {
+    const x = h[mode] || {};
+    if (HHMM.test(x.debut) && HHMM.test(x.fin) && x.debut !== x.fin) return { debut: x.debut, fin: x.fin };
+    const b = (creneauxBase || {})[mode];
+    return b && b.debut && b.fin ? { debut: b.debut, fin: b.fin } : null;
+  };
+  // Les jours n'agissent sur la commande que s'ils ont été réglés : les
+  // créneaux d'origine tiennent déjà dans l'horaire d'origine, et une règle
+  // de plus qui ne change rien ne ferait qu'ajouter une raison d'échouer.
+  const joursPilotes = !!(h.jours && typeof h.jours === 'object' && Object.keys(h.jours).length);
+  return { jours, joursPilotes, livraison: creneau('livraison'), emporter: creneau('emporter') };
+}
+
+/** Une fenêtre « 11:30 → 01:30 » contient-elle cette minute de la journée ? */
+function dansFenetre(debut, fin, minutes) {
+  const d = minutesDe(debut);
+  let f = minutesDe(fin);
+  if (f <= d) f += 24 * 60;                  // la fenêtre passe minuit
+  return (minutes >= d && minutes < f) || (minutes + 24 * 60 >= d && minutes + 24 * 60 < f);
+}
+
+/**
+ * La salle est-elle ouverte ?
+ * @param {number} jour     0 = dimanche … 6 = samedi, heure de Paris
+ * @param {number} minutes  minutes écoulées depuis minuit, heure de Paris
+ */
+function salleOuverte(horaires, jour, minutes) {
+  const auj = horaires.jours[JOURS[jour]];
+  if (auj && !auj.ferme) {
+    const o = minutesDe(auj.ouverture);
+    const f = minutesDe(auj.fermeture);
+    if (f > o ? (minutes >= o && minutes < f) : minutes >= o) return true;
+  }
+  // la fin de la nuit de la veille
+  const veille = horaires.jours[JOURS[(jour + 6) % 7]];
+  if (veille && !veille.ferme) {
+    const o = minutesDe(veille.ouverture);
+    const f = minutesDe(veille.fermeture);
+    if (f <= o && minutes < f) return true;
+  }
+  return false;
+}
+
+/* --------------------------------------------------------------------------
+   Textes de l'accueil
+   -------------------------------------------------------------------------- */
+
+/* Les textes tels qu'ils sont écrits dans index.html, sans balise.
+   outils/test-vitrine.js vérifie qu'ils y sont toujours mot pour mot :
+   l'espace de gestion les présente comme « le texte actuel », il ne faut pas
+   qu'il en montre un autre que celui du site. */
+const TEXTES = {
+  accueil: 'Pâte préparée chaque jour, cuisson à la commande, plus de 40 recettes. ' +
+    'Anas Pizza Original vous accueille en plein cœur de Nantes, au 10 allée Duguay Trouin — ' +
+    'sur place, à emporter ou en livraison.',
+  maison: 'Au 10 allée Duguay Trouin, entre le Cours des 50 Otages et le quartier Bouffay, ' +
+    'Anas Pizza Original, c’est une salle chaleureuse, un comptoir et un four qui tourne du ' +
+    'déjeuner jusque tard dans la nuit. On vient y chercher sa pizza, on s’y installe, ou on se ' +
+    'la fait livrer. Dans tous les cas, elle est cuite pour vous.',
+  annonce: ''
+};
+const LONGUEURS = { accueil: 400, maison: 700, annonce: 160 };
+
+/** Un texte saisi, ramené à une ligne propre. */
+const texteNet = (s, max) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
+
+/**
+ * Les textes en vigueur.
+ * @returns {{accueil:string, maison:string, annonce:string, modifies:Object}}
+ */
+function textes(pilotage) {
+  const t = (pilotage && pilotage.textes) || {};
+  const out = { modifies: {} };
+  for (const k of Object.keys(TEXTES)) {
+    const v = typeof t[k] === 'string' ? texteNet(t[k], LONGUEURS[k]) : null;
+    // un texte vidé revient à celui d'origine — sauf l'annonce, dont le
+    // texte d'origine est justement le vide
+    out[k] = v ? v : remplacer(TEXTES[k], remplacementsAdresse(coordonnees(pilotage)));
+    out.modifies[k] = !!v;
+  }
+  return out;
 }
 
 module.exports = {
@@ -326,5 +517,8 @@ module.exports = {
   lireFichier, ecrireFichier, lireAvecSha,
   cleTaille, clePlat, cleSupp, prixPilote, enRupture, livraisonPilotee,
   COORDONNEES, coordonnees, normaliserTelephone, telLisible, telInternational,
+  remplacementsAdresse, remplacer, zoneValide,
+  JOURS, ORDRE_JOURS, SALLE, HHMM, horairesEnVigueur, dansFenetre, salleOuverte,
+  TEXTES, LONGUEURS, texteNet, textes,
   CHEMIN
 };

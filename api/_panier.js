@@ -20,7 +20,8 @@
 // disque à l'exécution, il serait absent en production.
 const CARTE = require('../assets/data/carte.json');
 const { prixPilote, enRupture, livraisonPilotee,
-  cleTaille, clePlat, cleSupp, coordonnees } = require('./_pilotage');
+  cleTaille, clePlat, cleSupp, coordonnees,
+  horairesEnVigueur, dansFenetre, salleOuverte } = require('./_pilotage');
 
 const MAX_QTE = 20;          // par ligne
 const MAX_LIGNES = 40;       // par commande
@@ -88,11 +89,14 @@ function enMinutes(hhmm) {
   return (h || 0) * 60 + (m || 0);
 }
 
-/** Le créneau configuré pour un mode, ou null s'il n'y en a pas. */
-function creneau(mode) {
-  const c = (carte().livraison || {}).creneaux || {};
-  const s = c[mode];
-  return (s && s.debut && s.fin) ? s : null;
+/** Les horaires en vigueur : ceux de l'espace de gestion, sinon ceux de la carte. */
+function horaires(pilotage) {
+  return horairesEnVigueur(pilotage, (carte().livraison || {}).creneaux);
+}
+
+/** Le créneau en vigueur pour un mode, ou null s'il n'y en a pas. */
+function creneau(mode, pilotage) {
+  return horaires(pilotage)[mode] || null;
 }
 
 /**
@@ -118,17 +122,25 @@ function enEssai(quand) {
   return Number.isFinite(fin) && (quand || new Date()).getTime() < fin;
 }
 
-function modeOuvert(mode, quand) {
-  if (enEssai(quand)) return true;
-  const s = creneau(mode);
-  if (!s) return true;                         // pas de créneau défini : toujours ouvert
+function modeOuvert(mode, quand, pilotage) {
+  return pourquoiFerme(mode, quand, pilotage) === null;
+}
 
-  const debut = enMinutes(s.debut);
-  let fin = enMinutes(s.fin);
-  if (fin <= debut) fin += 24 * 60;            // « 00:00 » veut dire minuit du lendemain
-
+/**
+ * Pourquoi ce mode est fermé à cet instant — ou null s'il est ouvert.
+ * @returns {null|'creneau'|'salle'}
+ *   'creneau' : en dehors des heures de ce mode (la livraison s'arrête à minuit)
+ *   'salle'   : le restaurant lui-même est fermé (jour de fermeture, ou avant
+ *               l'ouverture du jour)
+ */
+function pourquoiFerme(mode, quand, pilotage) {
+  if (enEssai(quand)) return null;
+  const h = horaires(pilotage);
   const m = minutesParis(quand);
-  return (m >= debut && m < fin) || (m + 24 * 60 >= debut && m + 24 * 60 < fin);
+  const s = h[mode];
+  if (s && !dansFenetre(s.debut, s.fin, m)) return 'creneau';
+  if (h.joursPilotes && !salleOuverte(h, jourDeService(quand, 0), m)) return 'salle';
+  return null;
 }
 
 /** Conservé pour la lisibilité des appels côté livraison. */
@@ -190,10 +202,15 @@ function calculer(lignes, mode, quand, pilotage) {
         : 'Les commandes en ligne sont momentanément suspendues. ' +
           'Appelez-nous au ' + coordonnees(pilotage).lisible + '.', 'mode');
   }
-  if (!modeOuvert(mode, quand)) {
-    const s = creneau(mode);
+  const raison = pourquoiFerme(mode, quand, pilotage);
+  if (raison === 'salle') {
+    throw new Refus('Le restaurant est fermé en ce moment : les commandes en ligne ' +
+      'reprennent à sa prochaine ouverture.', 'mode');
+  }
+  if (raison === 'creneau') {
+    const s = creneau(mode, pilotage);
     const autre = mode === 'livraison' ? 'emporter' : 'livraison';
-    const secours = modeOuvert(autre, quand)
+    const secours = modeOuvert(autre, quand, pilotage)
       ? (autre === 'emporter'
           ? ' La commande à emporter reste possible.'
           : ' La livraison reste possible.')
@@ -300,8 +317,13 @@ function calculer(lignes, mode, quand, pilotage) {
   };
 }
 
-/** Vérifie l'adresse de livraison. Retourne la commune reconnue. */
-function verifierAdresse(a) {
+/**
+ * Vérifie les coordonnées du client, et pour une livraison son adresse.
+ * @param {Object=} pilotage  la zone de livraison réglée dans l'espace de gestion
+ * @param {Object=} options   { emporter: true } : ni rue ni code postal à contrôler
+ */
+function verifierAdresse(a, pilotage, options) {
+  const emporter = !!(options && options.emporter);
   if (!a || typeof a !== 'object') throw new Refus('Adresse manquante.', 'adresse');
 
   const nom = String(a.nom || '').trim();
@@ -313,11 +335,26 @@ function verifierAdresse(a) {
     throw new Refus('Numéro de téléphone invalide (10 chiffres).', 'telephone');
   }
 
+  // Une commande à emporter ne se livre nulle part : on ne contrôle ni rue
+  // ni code postal. Avant, elle passait par le contrôle de la livraison avec
+  // le code postal du restaurant — et un restaurant qui aurait retiré le sien
+  // de sa zone de livraison n'aurait plus pu vendre à emporter.
+  if (emporter) {
+    const c = coordonnees(pilotage);
+    return {
+      nom, telephone: tel,
+      rue: 'Retrait sur place — ' + c.rue,
+      codePostal: c.cp, ville: c.ville, complement: '',
+      commentaire: String(a.commentaire || '').trim().slice(0, 300)
+    };
+  }
+
   const rue = String(a.rue || '').trim();
   if (rue.length < 5 || rue.length > 120) throw new Refus('Indiquez votre adresse.', 'rue');
 
   const cp = String(a.codePostal || '').trim();
-  const communes = carte().livraison.communes.filter((c) => c.cp === cp);
+  const zone = livraisonPilotee(pilotage, carte().livraison).communes;
+  const communes = zone.filter((c) => c.cp === cp);
   if (!communes.length) {
     throw new Refus('Nous ne livrons pas encore le ' + (cp || '?') +
       '. Commande à emporter possible.', 'codePostal');
@@ -345,5 +382,6 @@ function libelle(l) {
 }
 
 module.exports = { calculer, verifierAdresse, carte, euros, libelle, Refus,
-  offreDuMoment, jourDeService, livraisonOuverte, modeOuvert, creneau, heureLisible,
+  offreDuMoment, jourDeService, livraisonOuverte, modeOuvert, pourquoiFerme, creneau,
+  horaires, heureLisible,
   enEssai };

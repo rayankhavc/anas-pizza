@@ -12,7 +12,7 @@
 'use strict';
 
 const { lire } = require('./_pilotage');
-const { carte } = require('./_panier');
+const { carte, horaires } = require('./_panier');
 const { livraisonPilotee } = require('./_pilotage');
 
 module.exports = async function handler(req, res) {
@@ -41,6 +41,9 @@ module.exports = async function handler(req, res) {
     service: p.service,
     ruptures: p.ruptures,
     prix: p.prix,
-    livraison: livraisonPilotee(p, carte().livraison)
+    livraison: livraisonPilotee(p, carte().livraison),
+    // les horaires complets : la page de commande allume ou éteint ses
+    // boutons avec exactement la règle du serveur
+    horaires: horaires(p)
   }));
 };

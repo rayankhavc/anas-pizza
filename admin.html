@@ -9,8 +9,8 @@
 <!-- Espace interne : jamais indexé, jamais partagé. -->
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/css/styles.css?v=b515a8c3">
-<script src="assets/js/admin.js?v=9672dfa2" defer></script>
+<link rel="stylesheet" href="assets/css/styles.css?v=2a000656">
+<script src="assets/js/admin.js?v=4ff250f5" defer></script>
 </head>
 
 <body class="page-admin">
@@ -63,6 +63,43 @@
       <div id="ruptures"></div>
     </section>
 
+    <!-- carte -->
+    <section class="adm__bloc" id="bloc-carte" aria-labelledby="t-carte" hidden>
+      <h2 id="t-carte">La carte</h2>
+      <p class="adm__aide">
+        Touchez un plat pour le renommer, changer ses ingrédients ou le retirer,
+        ou « + Ajouter » pour une nouvelle recette. Les allergènes se calculent
+        tout seuls à partir des ingrédients. Les prix se changent plus bas, dans
+        « Les prix ». Le site se met à jour en une à deux minutes.
+      </p>
+      <div id="carte-liste"></div>
+
+      <form class="adm__fiche" id="form-plat" hidden>
+        <h3 id="pl-titre">Modifier un plat</h3>
+        <p class="champ">
+          <label for="pl-nom">Nom du plat</label>
+          <input id="pl-nom" type="text" maxlength="40" autocomplete="off" required>
+        </p>
+        <p class="champ">
+          <label for="pl-desc">Ingrédients <span>— séparés par des virgules</span></label>
+          <textarea id="pl-desc" rows="3" maxlength="220" required></textarea>
+        </p>
+        <p class="champ" id="pl-prix-l" hidden>
+          <label for="pl-prix">Prix <span>— en euros</span></label>
+          <input id="pl-prix" type="text" inputmode="decimal" autocomplete="off" placeholder="2,00">
+        </p>
+        <p class="champ">
+          <label for="pl-badge">Étiquette</label>
+          <select id="pl-badge"></select>
+        </p>
+        <div class="adm__fiche-b">
+          <button class="btn btn--sm" type="submit">Enregistrer</button>
+          <button class="adm__sortir" type="button" id="pl-annuler">Annuler</button>
+          <button class="adm__retirer" type="button" id="pl-retirer">Retirer ce plat de la carte</button>
+        </div>
+      </form>
+    </section>
+
     <!-- prix -->
     <section class="adm__bloc" id="bloc-prix" aria-labelledby="t-prix">
       <h2 id="t-prix">Les prix</h2>
@@ -84,16 +121,85 @@
         </p>
         <button class="btn btn--sm" type="submit">Enregistrer</button>
       </form>
+
+      <form class="adm__fiche" id="form-zone">
+        <p class="champ">
+          <label for="l-zone">Communes livrées <span>— une par ligne : code postal puis ville</span></label>
+          <textarea id="l-zone" rows="6" autocomplete="off" spellcheck="false"></textarea>
+        </p>
+        <p class="adm__aide">Un client dont le code postal n’est pas dans cette liste ne peut pas
+          se faire livrer ; la commande à emporter, elle, reste toujours possible.</p>
+        <div class="adm__fiche-b">
+          <button class="btn btn--sm" type="submit">Enregistrer la zone</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- horaires -->
+    <section class="adm__bloc" id="bloc-horaires" aria-labelledby="t-horaires" hidden>
+      <h2 id="t-horaires">Vos horaires</h2>
+      <p class="adm__aide">
+        Décochez un jour pour le fermer. Une fermeture après minuit — 02:00 —
+        compte pour la soirée commencée la veille. La commande en ligne suit
+        tout de suite ; le reste du site en une à deux minutes.
+      </p>
+      <form id="form-horaires">
+        <div class="adm__jours" id="h-jours"></div>
+        <h3>Commande en ligne</h3>
+        <div class="adm__creneau">
+          <span>Livraison</span>
+          <input id="h-liv-debut" type="time" required aria-label="Début des livraisons">
+          <span>à</span>
+          <input id="h-liv-fin" type="time" required aria-label="Fin des livraisons">
+        </div>
+        <div class="adm__creneau">
+          <span>À emporter</span>
+          <input id="h-emp-debut" type="time" required aria-label="Début des commandes à emporter">
+          <span>à</span>
+          <input id="h-emp-fin" type="time" required aria-label="Fin des commandes à emporter">
+        </div>
+        <button class="btn btn--sm" type="submit">Enregistrer les horaires</button>
+      </form>
+    </section>
+
+    <!-- textes -->
+    <section class="adm__bloc" id="bloc-textes" aria-labelledby="t-textes" hidden>
+      <h2 id="t-textes">Vos textes</h2>
+      <p class="adm__aide">
+        L’annonce s’affiche en haut de la page d’accueil : une fermeture
+        exceptionnelle, la pizza du mois… Laissez-la vide pour la retirer.
+        Un texte effacé revient à celui d’origine.
+      </p>
+      <form class="adm__fiche" id="form-textes">
+        <p class="champ">
+          <label for="t-annonce">Annonce <span>— 160 caractères au plus</span></label>
+          <input id="t-annonce" type="text" maxlength="160" autocomplete="off"
+            placeholder="Ex. : Fermé exceptionnellement le 25 décembre">
+        </p>
+        <p class="champ">
+          <label for="t-accueil">Présentation, en haut de l’accueil</label>
+          <textarea id="t-accueil" rows="4" maxlength="400"></textarea>
+        </p>
+        <p class="champ">
+          <label for="t-maison">« La maison »</label>
+          <textarea id="t-maison" rows="6" maxlength="700"></textarea>
+        </p>
+        <div class="adm__fiche-b">
+          <button class="btn btn--sm" type="submit">Enregistrer les textes</button>
+        </div>
+      </form>
     </section>
 
     <!-- coordonnées -->
     <section class="adm__bloc" id="bloc-coordonnees" aria-labelledby="t-coordonnees" hidden>
       <h2 id="t-coordonnees">Vos coordonnées</h2>
       <p class="adm__aide">
-        Le numéro et l’adresse e-mail affichés sur tout le site : en haut des
-        pages, dans le pied de page, la FAQ, les mentions légales et la fiche
-        Google. Un seul changement ici, et le site se met à jour partout en une
-        à deux minutes.
+        Le numéro, l’e-mail et l’adresse affichés sur tout le site : en haut des
+        pages, dans le pied de page, la FAQ, les mentions légales, les e-mails
+        envoyés aux clients et la fiche Google. Un seul changement ici, et le
+        site se met à jour partout en une à deux minutes. En cas de déménagement,
+        pensez aussi à réécrire le texte « La maison » et à changer la photo de
+        la devanture.
       </p>
       <form class="adm__livraison" id="form-coordonnees">
         <p class="champ">
@@ -103,6 +209,18 @@
         <p class="champ">
           <label for="c-email">Adresse e-mail</label>
           <input id="c-email" type="email" inputmode="email" autocomplete="off">
+        </p>
+        <p class="champ">
+          <label for="c-rue">Adresse du restaurant <span>— numéro et rue</span></label>
+          <input id="c-rue" type="text" maxlength="80" autocomplete="off">
+        </p>
+        <p class="champ">
+          <label for="c-cp">Code postal</label>
+          <input id="c-cp" type="text" inputmode="numeric" maxlength="5" autocomplete="off">
+        </p>
+        <p class="champ">
+          <label for="c-ville">Ville</label>
+          <input id="c-ville" type="text" maxlength="50" autocomplete="off">
         </p>
         <button class="btn btn--sm" type="submit">Enregistrer</button>
       </form>

@@ -417,6 +417,124 @@ const GERANT = { 'x-admin-code': 'code-gerant-test' };
   await appeler(admin, { methode: 'POST', entetes: PROPRIO,
     corps: { action: 'coordonnees', telephone: '0259100198', email: 'anas.pizza.original@gmail.com' } });
 
+  /* --- la carte elle-même ------------------------------------------------- */
+  titre('ajouter, renommer, retirer un plat');
+
+  // Le dépôt a son index.html, comme le vrai.
+  const { analyser } = require('./carte');
+  fichiers.set('index.html', {
+    contenu: require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html')),
+    sha: nouveauSha()
+  });
+  const carteDuDepot = () => analyser(fichiers.get('index.html').contenu.toString('utf8'));
+
+  const ajout = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'ajouterPlat', categorie: 'tomate', nom: 'Kebab Spéciale',
+    description: 'Base tomate, mozzarella, viande kebab, oignons', badge: 'new' } });
+  const kebab = carteDuDepot().categories.find((c) => c.id === 'tomate').plats
+    .find((p) => p.id === 'kebab-speciale');
+  ok('un plat ajouté arrive dans la carte du dépôt', ajout.code === 200 && !!kebab,
+    JSON.stringify(ajout.corps).slice(0, 160));
+  ok('avec ses allergènes, calculés depuis ses ingrédients',
+    kebab && kebab.allergenes.indexOf('gluten') !== -1 && kebab.allergenes.indexOf('lait') !== -1);
+  ok('et l’annonce du délai de mise à jour', ajout.corps.differe === true &&
+    /une à deux minutes/.test(ajout.corps.message || ''));
+
+  const boisson = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'ajouterPlat', categorie: 'boissons', nom: 'Oasis', description: '33 cl' } });
+  ok('une boisson sans prix est refusée', boisson.code === 422 && /prix/.test(boisson.corps.erreur || ''),
+    JSON.stringify(boisson.corps));
+
+  const renomme = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'modifierPlat', id: 'tikka', nom: 'Tikka Masala',
+    description: 'Sauce tomate, mozzarella, poulet tikka, pommes de terre, poivrons' } });
+  const tikka = carteDuDepot().categories.find((c) => c.id === 'tomate').plats.find((p) => p.id === 'tikka');
+  ok('un plat renommé garde son identifiant, donc son prix et sa photo',
+    renomme.code === 200 && tikka && tikka.nom === 'Tikka Masala' && /tikka/.test(tikka.photo));
+
+  const retrait = await appeler(admin, { methode: 'POST', entetes: PROPRIO,
+    corps: { action: 'retirerPlat', id: 'kebab-speciale' } });
+  ok('un plat retiré disparaît de la carte', retrait.code === 200 &&
+    !carteDuDepot().categories.some((c) => c.plats.some((p) => p.id === 'kebab-speciale')));
+
+  const carteGerant = await appeler(admin, { methode: 'POST', entetes: GERANT, corps: {
+    action: 'ajouterPlat', categorie: 'tomate', nom: 'Essai', description: 'Tomate, mozzarella' } });
+  ok('le gérant bridé ne touche pas à la carte', carteGerant.code === 403);
+
+  ok('chaque modification de la carte est un commit qui remet le site à jour',
+    commits.filter((m) => /^Carte : /.test(m)).length === 3 &&
+    commits.filter((m) => /^Carte : /.test(m)).every((m) => !/\[skip ci\]/.test(m) && /propriétaire/.test(m)),
+    commits.filter((m) => /^Carte : /.test(m)).join(' / '));
+
+  /* --- horaires, textes, zone, adresse ------------------------------------ */
+  titre('horaires, textes, zone et adresse');
+
+  const semaine = {};
+  for (const j of ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']) {
+    semaine[j] = { ferme: j === 'lundi', ouverture: '11:30', fermeture: '02:00' };
+  }
+  const hor = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'horaires', jours: semaine,
+    livraison: { debut: '18:00', fin: '23:30' }, emporter: { debut: '11:30', fin: '01:30' } } });
+  ok('les horaires se règlent', hor.code === 200 && hor.corps.horaires &&
+    hor.corps.horaires.jours.lundi.ferme === true && hor.corps.horaires.livraison.debut === '18:00',
+    JSON.stringify(hor.corps).slice(0, 160));
+
+  const tousFermes = {};
+  Object.keys(semaine).forEach((j) => { tousFermes[j] = Object.assign({}, semaine[j], { ferme: true }); });
+  const horFaux = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'horaires', jours: tousFermes,
+    livraison: { debut: '18:00', fin: '23:30' }, emporter: { debut: '11:30', fin: '01:30' } } });
+  ok('une semaine entièrement fermée est refusée', horFaux.code === 422, JSON.stringify(horFaux.corps));
+
+  const heureFausse = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'horaires', jours: Object.assign({}, semaine, { mardi: { ferme: false, ouverture: '25:00', fermeture: '02:00' } }),
+    livraison: { debut: '18:00', fin: '23:30' }, emporter: { debut: '11:30', fin: '01:30' } } });
+  ok('une heure impossible est refusée, avec le jour en cause',
+    heureFausse.code === 422 && /mardi/.test(heureFausse.corps.erreur || ''), JSON.stringify(heureFausse.corps));
+
+  // remis comme avant : la suite des contrôles commande à toute heure
+  await require('../api/_pilotage').ecrire((p) => { delete p.horaires; return p; }, 'propriétaire', 'remise des horaires');
+
+  const tx = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'textes', annonce: 'Fermé exceptionnellement le 25 décembre',
+    accueil: vueProprio.corps.textes.accueil, maison: vueProprio.corps.textes.maison } });
+  ok('l’annonce s’enregistre', tx.code === 200 && tx.corps.textes.annonce === 'Fermé exceptionnellement le 25 décembre');
+  ok('un texte renvoyé tel quel n’est pas compté comme modifié',
+    tx.corps.textes.modifies.accueil === false && tx.corps.textes.modifies.maison === false);
+  const sansAnnonce = await appeler(admin, { methode: 'POST', entetes: PROPRIO,
+    corps: { action: 'textes', annonce: '' } });
+  ok('une annonce vidée disparaît', sansAnnonce.code === 200 && sansAnnonce.corps.textes.annonce === '');
+
+  const zone = await appeler(admin, { methode: 'POST', entetes: PROPRIO,
+    corps: { action: 'zone', communes: '44000 Nantes\n44100 Nantes\n44400 - Rezé' } });
+  ok('la zone de livraison se règle, une commune par ligne', zone.code === 200 &&
+    zone.corps.carte.livraison.communes.length === 3 &&
+    zone.corps.carte.livraison.communes[2].nom === 'Rezé', JSON.stringify(zone.corps).slice(0, 160));
+  const horsZone = await appeler(commande, {
+    methode: 'POST',
+    corps: { mode: 'livraison', panier: [{ plat: 'reine', taille: 'large', quantite: 2, supplements: [] }],
+             client: { nom: 'Anas', telephone: '0612345678', rue: '3 rue du Test', codePostal: '44800' } }
+  });
+  ok('la commande refuse aussitôt une commune retirée',
+    horsZone.code === 422 && /44800/.test(horsZone.corps.erreur || ''), JSON.stringify(horsZone.corps).slice(0, 140));
+  const zoneFausse = await appeler(admin, { methode: 'POST', entetes: PROPRIO,
+    corps: { action: 'zone', communes: 'Nantes' } });
+  ok('une ligne sans code postal est refusée, avec un exemple', zoneFausse.code === 422 &&
+    /44000 Nantes/.test(zoneFausse.corps.erreur || ''));
+  await require('../api/_pilotage').ecrire((p) => { p.zone = null; return p; }, 'propriétaire', 'remise de la zone');
+
+  const dem = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'coordonnees', telephone: '0259100198', email: 'anas.pizza.original@gmail.com',
+    rue: '3 rue Crébillon', cp: '44000', ville: 'Nantes' } });
+  ok('l’adresse du restaurant se change', dem.code === 200 &&
+    dem.corps.coordonnees.adresse === '3 rue Crébillon, 44000 Nantes', JSON.stringify(dem.corps.coordonnees));
+  const sansAdresse = await appeler(admin, { methode: 'POST', entetes: PROPRIO, corps: {
+    action: 'coordonnees', telephone: '0259100198', email: 'anas.pizza.original@gmail.com' } });
+  ok('un écran qui n’envoie pas l’adresse ne l’efface pas',
+    sansAdresse.corps.coordonnees && sansAdresse.corps.coordonnees.rue === '3 rue Crébillon');
+  await require('../api/_pilotage').ecrire((p) => { delete p.etablissement; return p; }, 'propriétaire', 'remise des coordonnées');
+
   /* --- photos ------------------------------------------------------------ */
   titre('les photos de plats');
 
@@ -518,7 +636,7 @@ const GERANT = { 'x-admin-code': 'code-gerant-test' };
     duSoir.length > 0 && duSoir.every((m) => /\[skip ci\]/.test(m)),
     duSoir.slice(0, 2).join(' / '));
 
-  const vitrine = commits.filter((m) => /^Pilotage : (cat:|plat:|supp:|prix |livraison |coordonnées )/.test(m));
+  const vitrine = commits.filter((m) => /^Pilotage : (cat:|plat:|supp:|prix |livraison |coordonnées |horaires|annonce|texte|zone )/.test(m));
   ok('un prix, la livraison ou les coordonnées remettent la vitrine à jour',
     vitrine.length >= 3 && vitrine.every((m) => !/\[skip ci\]/.test(m)) &&
     vitrine.some((m) => /coordonnées/.test(m)) && vitrine.some((m) => /livraison/.test(m)),

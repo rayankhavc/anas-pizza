@@ -197,6 +197,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
    6. Bandeau promo défilant
    -------------------------------------------------------------------------- */
 .ticker{background:var(--red);color:#FFF3E2;overflow:hidden;position:relative;z-index:60}
+/* L'annonce du moment : sobre, lisible, au-dessus de tout le reste. */
+.annonce{background:var(--gold);color:var(--four-900)}
+.annonce p{padding-block:.7rem;font:700 1rem/1.35 var(--f-cond);letter-spacing:.01em;text-align:center}
 .ticker__track{display:flex;width:max-content;animation:tickerRoll 40s linear infinite}
 .ticker:hover .ticker__track{animation-play-state:paused}
 .ticker__group{display:flex;flex:none}
@@ -414,6 +417,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .badge--veg{background:#DDF0E1;color:#1F6B37}
 .badge--hot{background:#FBE0DE;color:#A8231C}
 .badge--star{background:var(--four-800);color:var(--gold)}
+.badge--new{background:var(--gold);color:var(--four-900)}
 
 .menu-empty{display:none;text-align:center;padding:2.5rem 1rem;color:var(--fg-2)}
 .menu-empty.is-shown{display:block}
@@ -1222,6 +1226,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .adm .champ input,.adm .champ select{
   background:var(--four-700);border-color:rgba(246,241,231,.24);color:var(--cream);
 }
+.adm .champ select{padding:.75rem .8rem;border:1px solid rgba(246,241,231,.24);border-radius:var(--r);font:inherit}
 
 /* La note de confirmation reste au-dessus de tout : sur un téléphone, le
    bloc modifié est souvent déjà sorti de l'écran quand la réponse arrive. */
@@ -1285,6 +1290,30 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .adm__prix-r:hover{background:rgba(246,241,231,.1)}
 
 .adm__livraison{display:grid;gap:.8rem;max-width:20rem}
+/* L'éditeur de carte : une fiche qui s'ouvre sous la liste, pas une fenêtre
+   par-dessus — sur un téléphone, une fenêtre qui recouvre la liste fait
+   perdre le fil du plat qu'on était en train de changer. */
+.adm__plat--ajout{border-style:dashed;color:var(--gold)}
+.adm__fiche{display:grid;gap:.8rem;max-width:32rem;margin-top:1.2rem;padding:1rem;scroll-margin-top:9rem;
+  border:1px solid var(--gold);border-radius:var(--r);background:rgba(245,179,37,.06)}
+.adm__fiche h3{margin:0}
+.adm__fiche textarea{min-height:4.5rem}
+.adm__fiche-b{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.adm__retirer{margin-left:auto;padding:.5rem .7rem;border:1px solid var(--red);border-radius:var(--r);
+  color:#F3B5AE;font-size:.85rem}
+.adm__retirer:hover{background:rgba(198,58,46,.2)}
+/* Les horaires : une ligne par jour, lisible au pouce. */
+#form-horaires{display:grid;gap:.6rem;max-width:30rem}
+.adm__jours{display:grid;gap:.4rem}
+.adm__jour,.adm__creneau{display:grid;grid-template-columns:1fr auto 1fr;gap:.35rem .5rem;align-items:center}
+/* le nom du jour sur sa ligne, les deux heures en dessous : une heure doit
+   tenir en entier, même sur un téléphone réglé en « 11:30 AM » */
+.adm__jour>label,.adm__creneau>span:first-child{grid-column:1/-1}
+.adm__jour label{display:flex;align-items:center;gap:.4rem;font-weight:700;text-transform:capitalize}
+.adm__jour input[type=time],.adm__creneau input{min-width:0;padding:.45rem .4rem;border:1px solid rgba(246,241,231,.3);
+  border-radius:var(--r);background:var(--four-700);color:var(--cream);font:inherit}
+.adm__jour.est-ferme input[type=time]{opacity:.35}
+.adm__a{color:#CBB9A7;font-size:.85rem}
 .adm__apercu{display:grid;gap:.8rem;justify-items:start;margin-top:.8rem}
 .adm__apercu img{max-width:min(100%,18rem);border-radius:var(--r);border:1px solid rgba(246,241,231,.24)}
 

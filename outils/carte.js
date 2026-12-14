@@ -149,10 +149,15 @@ function allergenes(ingredients, type, nom) {
 
 function plats(corps) {
   const out = [];
-  const re = /<article class="item">([\s\S]*?)<\/article>/g;
+  // « data-plat » porte l'identifiant du plat. Il passe avant tout le reste :
+  // un plat renommé depuis l'espace de gestion garde ainsi son prix piloté,
+  // ses ruptures et sa photo, et un plat ajouté sans photo — qui affiche une
+  // illustration commune — garde son nom à lui.
+  const re = /<article class="item"(?: data-plat="([a-z0-9-]+)")?>([\s\S]*?)<\/article>/g;
   let a;
   while ((a = re.exec(corps))) {
-    const bloc = a[1];
+    const explicite = a[1];
+    const bloc = a[2];
     const img = (bloc.match(/class="item__img" src="([^"]+)"/) || [])[1] || '';
     const nom = (bloc.match(/class="item__name">([\s\S]*?)<\/span>/) || [])[1];
     const desc = (bloc.match(/class="item__desc">([\s\S]*?)<\/p>/) || [])[1] || '';
@@ -170,7 +175,8 @@ function plats(corps) {
       // « plats/tikka.svg » comme « plats/opt/tikka-256.webp » donnent « tikka » :
       // le catalogue est généré après la construction, quand les visuels ont
       // déjà été remplacés par les photos optimisées.
-      id: path.basename(img).replace(/\.[a-z0-9]+$/i, '').replace(/-(?:256|720)$/, '') || slug(nomClair),
+      id: explicite ||
+        path.basename(img).replace(/\.[a-z0-9]+$/i, '').replace(/-(?:256|720)$/, '') || slug(nomClair),
       nom: nomClair,
       description: decode(sansBalises(desc)),
       photo: img || null,
@@ -186,8 +192,16 @@ function plats(corps) {
   return out;
 }
 
-function main() {
-  const html = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8');
+/**
+ * La carte lue dans un index.html, contrôlée, sans rien écrire.
+ *
+ * Séparée de main() pour l'espace de gestion : avant de publier une carte
+ * modifiée, il la fait relire par cette fonction. Une modification qui
+ * casserait la lecture — un plat sans nom, un identifiant en double — est
+ * refusée au comptoir, au lieu de casser la construction du site une minute
+ * plus tard, sans que personne ne le voie.
+ */
+function analyser(html) {
   const carte = html.match(/id="carte"([\s\S]*?)<p class="menu-foot"/);
   if (!carte) throw new Error('section carte introuvable dans index.html');
 
@@ -275,6 +289,11 @@ function main() {
     if (!(s.prix > 0) || !s.choix.length) throw new Error('supplément incomplet : ' + s.id);
   }
 
+  return carteFinale;
+}
+
+function main() {
+  const carteFinale = analyser(fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8'));
   fs.mkdirSync(path.dirname(SORTIE), { recursive: true });
   fs.writeFileSync(SORTIE, JSON.stringify(carteFinale, null, 1) + '\n');
 
@@ -294,4 +313,5 @@ if (require.main === module) {
   }
 }
 
-module.exports = { main, centimes, allergenes, ALLERGENES, OFFRES, plats, slug, decode, sansBalises };
+module.exports = { main, analyser, centimes, allergenes, ALLERGENES, OFFRES, LIVRAISON,
+  plats, slug, decode, sansBalises };

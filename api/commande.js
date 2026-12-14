@@ -88,14 +88,8 @@ module.exports = async function handler(req, res) {
   try {
     total = calculer(corps.panier, mode, undefined, pilotage);
     client = mode === 'livraison'
-      ? verifierAdresse(corps.client)
-      : verifierAdresse({
-          nom: (corps.client || {}).nom,
-          telephone: (corps.client || {}).telephone,
-          commentaire: (corps.client || {}).commentaire,
-          rue: 'Retrait sur place — 10 allée Duguay Trouin',
-          codePostal: '44000'
-        });
+      ? verifierAdresse(corps.client, pilotage)
+      : verifierAdresse(corps.client || {}, pilotage, { emporter: true });
   } catch (e) {
     if (e.refus) return json(res, 422, { erreur: e.message, champ: e.champ });
     throw e;

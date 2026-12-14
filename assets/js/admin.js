@@ -58,6 +58,8 @@
     return appeler('POST', corps).then(function (d) {
       if (d.carte) { etat.carte = d.carte; etat.pilotage = d.pilotage; }
       if (d.coordonnees) etat.coordonnees = d.coordonnees;
+      if (d.horaires) etat.horaires = d.horaires;
+      if (d.textes) etat.textes = d.textes;
       dessiner();
       dire(d.message || resume || 'Enregistré.');
       return d;
@@ -212,6 +214,119 @@
     var l = etat.carte.livraison;
     $('#l-min').value = euros(l.minimum).replace(' €', '');
     $('#l-frais').value = euros(l.frais).replace(' €', '');
+    if (document.activeElement !== $('#l-zone')) {
+      $('#l-zone').value = (l.communes || []).map(function (c) { return c.cp + ' ' + c.nom; }).join('\n');
+    }
+  }
+
+  /* --- la carte ---------------------------------------------------------- */
+
+  /*
+   * La liste vient de la carte déployée. Un plat ajouté n'y apparaît donc
+   * qu'après la mise à jour du site : on le dit au moment de l'enregistrer,
+   * sinon le gérant, ne le voyant pas, l'ajouterait une deuxième fois.
+   */
+  var fiche = null;   // { mode: 'ajouter'|'modifier', cat, plat }
+
+  function dessinerCarte() {
+    var bloc = $('#bloc-carte');
+    if (!etat.droits.carte) { bloc.hidden = true; return; }
+    bloc.hidden = false;
+    $('#carte-liste').innerHTML = etat.carte.categories.map(function (cat) {
+      return '<div class="adm__cat"><h3>' + echapper(cat.nom) + '</h3><div class="adm__plats">' +
+        cat.plats.map(function (p) {
+          return '<button class="adm__plat" type="button" data-editer="' + echapper(p.id) + '">' +
+            echapper(p.nom) + '</button>';
+        }).join('') +
+        '<button class="adm__plat adm__plat--ajout" type="button" data-ajouter="' +
+          echapper(cat.id) + '">+ Ajouter</button>' +
+      '</div></div>';
+    }).join('');
+  }
+
+  function ouvrirFiche(mode, cat, plat) {
+    fiche = { mode: mode, cat: cat, plat: plat };
+    $('#pl-titre').textContent = mode === 'ajouter'
+      ? 'Nouveau plat — ' + cat.nom
+      : 'Modifier « ' + plat.nom + ' »';
+    $('#pl-nom').value = plat ? plat.nom : '';
+    $('#pl-desc').value = plat ? plat.description.replace(/\.$/, '') : '';
+    // Le prix d'un plat existant se change dans « Les prix », avec son
+    // retour au prix d'origine. Ici, seulement à la création d'un plat
+    // vendu à l'unité — les pizzas prennent le prix de leur famille.
+    var avecPrix = mode === 'ajouter' && cat.type !== 'pizza';
+    $('#pl-prix-l').hidden = !avecPrix;
+    $('#pl-prix').value = '';
+    $('#pl-prix').required = avecPrix;
+
+    var options = '';
+    if (plat && plat.badge) {
+      options += '<option value="garder">Garder « ' + echapper(plat.badge.texte) + ' »</option>';
+    }
+    var noms = etat.etiquettes || {};
+    Object.keys(noms).forEach(function (k) {
+      options += '<option value="' + k + '">' + (noms[k] ? echapper(noms[k]) : 'Aucune') + '</option>';
+    });
+    $('#pl-badge').innerHTML = options;
+    $('#pl-badge').value = plat && plat.badge ? 'garder' : 'aucun';
+
+    $('#pl-retirer').hidden = mode !== 'modifier';
+    $('#form-plat').hidden = false;
+    $('#form-plat').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#pl-nom').focus({ preventScroll: true });
+  }
+
+  function fermerFiche() {
+    fiche = null;
+    $('#form-plat').hidden = true;
+  }
+
+  function trouverPlat(id) {
+    var r = null;
+    etat.carte.categories.forEach(function (c) {
+      c.plats.forEach(function (p) { if (p.id === id) r = { cat: c, plat: p }; });
+    });
+    return r;
+  }
+
+  /* --- horaires --------------------------------------------------------- */
+
+  var ORDRE_JOURS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+
+  function dessinerHoraires() {
+    var bloc = $('#bloc-horaires');
+    if (!etat.droits.horaires || !etat.horaires) { bloc.hidden = true; return; }
+    bloc.hidden = false;
+    // On ne redessine pas un formulaire que le gérant est en train de remplir.
+    if (bloc.contains(document.activeElement)) return;
+    var h = etat.horaires;
+    $('#h-jours').innerHTML = ORDRE_JOURS.map(function (j) {
+      var x = h.jours[j];
+      return '<div class="adm__jour' + (x.ferme ? ' est-ferme' : '') + '" data-jour="' + j + '">' +
+        '<label><input type="checkbox" data-ouvert' + (x.ferme ? '' : ' checked') + '> ' + j + '</label>' +
+        '<input type="time" data-ouverture value="' + x.ouverture + '" aria-label="Ouverture le ' + j + '"' +
+          (x.ferme ? ' disabled' : '') + '>' +
+        '<span class="adm__a">à</span>' +
+        '<input type="time" data-fermeture value="' + x.fermeture + '" aria-label="Fermeture le ' + j + '"' +
+          (x.ferme ? ' disabled' : '') + '>' +
+      '</div>';
+    }).join('');
+    $('#h-liv-debut').value = (h.livraison || {}).debut || '';
+    $('#h-liv-fin').value = (h.livraison || {}).fin || '';
+    $('#h-emp-debut').value = (h.emporter || {}).debut || '';
+    $('#h-emp-fin').value = (h.emporter || {}).fin || '';
+  }
+
+  /* --- textes ----------------------------------------------------------- */
+
+  function dessinerTextes() {
+    var bloc = $('#bloc-textes');
+    if (!etat.droits.textes || !etat.textes) { bloc.hidden = true; return; }
+    bloc.hidden = false;
+    if (bloc.contains(document.activeElement)) return;
+    $('#t-annonce').value = etat.textes.annonce || '';
+    $('#t-accueil').value = etat.textes.accueil || '';
+    $('#t-maison').value = etat.textes.maison || '';
   }
 
   /* --- coordonnées ------------------------------------------------------- */
@@ -224,6 +339,10 @@
     var t = $('#c-tel'), m = $('#c-email');
     if (document.activeElement !== t) t.value = etat.coordonnees.lisible;
     if (document.activeElement !== m) m.value = etat.coordonnees.email;
+    ['rue', 'cp', 'ville'].forEach(function (k) {
+      var champ = $('#c-' + k);
+      if (document.activeElement !== champ) champ.value = etat.coordonnees[k] || '';
+    });
   }
 
   function dessinerPhotos() {
@@ -251,7 +370,10 @@
     dessinerService();
     dessinerRecette();
     dessinerRuptures();
+    dessinerCarte();
     dessinerPrix();
+    dessinerHoraires();
+    dessinerTextes();
     dessinerCoordonnees();
     dessinerPhotos();
 
@@ -396,13 +518,117 @@
       agir({ action: 'livraison', minimum: min, frais: frais }).catch(function () {});
     });
 
+    // carte
+    $('#carte-liste').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-editer],[data-ajouter]');
+      if (!b) return;
+      if (b.dataset.ajouter) {
+        var cat = etat.carte.categories.filter(function (c) { return c.id === b.dataset.ajouter; })[0];
+        if (cat) ouvrirFiche('ajouter', cat, null);
+      } else {
+        var t = trouverPlat(b.dataset.editer);
+        if (t) ouvrirFiche('modifier', t.cat, t.plat);
+      }
+    });
+
+    $('#pl-annuler').addEventListener('click', fermerFiche);
+
+    $('#form-plat').addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (!fiche) return;
+      var corps = {
+        nom: $('#pl-nom').value,
+        description: $('#pl-desc').value,
+        badge: $('#pl-badge').value
+      };
+      if (fiche.mode === 'ajouter') {
+        corps.action = 'ajouterPlat';
+        corps.categorie = fiche.cat.id;
+        if (fiche.cat.type !== 'pizza') {
+          corps.prix = enCentimes($('#pl-prix').value);
+          if (corps.prix === null) { dire('Prix illisible.', true); return; }
+        }
+      } else {
+        corps.action = 'modifierPlat';
+        corps.id = fiche.plat.id;
+      }
+      var b = e.submitter || $('#form-plat button[type=submit]');
+      b.disabled = true;
+      agir(corps)
+        .then(function () { fermerFiche(); })
+        .catch(function () {})
+        .then(function () { b.disabled = false; });
+    });
+
+    $('#pl-retirer').addEventListener('click', function () {
+      if (!fiche || !fiche.plat) return;
+      // Un retrait se rattrape (l'historique le garde), mais pas depuis cet
+      // écran : une confirmation évite le doigt qui glisse.
+      if (!window.confirm('Retirer « ' + fiche.plat.nom + ' » de la carte ?')) return;
+      agir({ action: 'retirerPlat', id: fiche.plat.id })
+        .then(function () { fermerFiche(); })
+        .catch(function () {});
+    });
+
+    // horaires
+    $('#h-jours').addEventListener('change', function (e) {
+      if (!e.target.matches('[data-ouvert]')) return;
+      var ligne = e.target.closest('.adm__jour');
+      var ouvert = e.target.checked;
+      ligne.classList.toggle('est-ferme', !ouvert);
+      ligne.querySelectorAll('input[type=time]').forEach(function (i) { i.disabled = !ouvert; });
+    });
+
+    $('#form-horaires').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var jours = {};
+      document.querySelectorAll('#h-jours .adm__jour').forEach(function (l) {
+        jours[l.dataset.jour] = {
+          ferme: !l.querySelector('[data-ouvert]').checked,
+          ouverture: l.querySelector('[data-ouverture]').value,
+          fermeture: l.querySelector('[data-fermeture]').value
+        };
+      });
+      var b = e.submitter || $('#form-horaires button[type=submit]');
+      b.disabled = true;
+      document.activeElement.blur();
+      agir({
+        action: 'horaires',
+        jours: jours,
+        livraison: { debut: $('#h-liv-debut').value, fin: $('#h-liv-fin').value },
+        emporter: { debut: $('#h-emp-debut').value, fin: $('#h-emp-fin').value }
+      }).catch(function () {}).then(function () { b.disabled = false; });
+    });
+
+    $('#form-textes').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var b = e.submitter || $('#form-textes button[type=submit]');
+      b.disabled = true;
+      document.activeElement.blur();
+      agir({
+        action: 'textes',
+        annonce: $('#t-annonce').value,
+        accueil: $('#t-accueil').value,
+        maison: $('#t-maison').value
+      }).catch(function () {}).then(function () { b.disabled = false; });
+    });
+
     $('#form-coordonnees').addEventListener('submit', function (e) {
       e.preventDefault();
       agir({
         action: 'coordonnees',
         telephone: $('#c-tel').value,
-        email: $('#c-email').value
+        email: $('#c-email').value,
+        rue: $('#c-rue').value,
+        cp: $('#c-cp').value,
+        ville: $('#c-ville').value
       }).catch(function () {});
+    });
+
+    $('#form-zone').addEventListener('submit', function (e) {
+      e.preventDefault();
+      document.activeElement.blur();
+      agir({ action: 'zone', communes: $('#l-zone').value }).catch(function () {});
     });
 
     // photos
