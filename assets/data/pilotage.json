@@ -12,12 +12,13 @@
     "supp:supplement-fromage": 190,
     "supp:supplement-viande": 245,
     "supp:legumes-oeuf": 150,
-    "cat:originale:large": 1390
+    "cat:originale:large": 1390,
+    "plat:mozzarella-sticks": 590
   },
   "livraison": {
     "minimum": 1380,
     "frais": 245
   },
-  "maj": "2026-12-14T11:18:38.109Z",
+  "maj": "2026-12-14T11:18:48.636Z",
   "par": "gérant"
 }
