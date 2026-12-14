@@ -1,6 +1,6 @@
 {
   "service": {
-    "ouvert": true,
+    "ouvert": false,
     "motif": ""
   },
   "ruptures": [],
@@ -21,6 +21,6 @@
     "minimum": 1380,
     "frais": 245
   },
-  "maj": "2026-12-14T11:24:13.358Z",
+  "maj": "2026-12-14T11:34:38.846Z",
   "par": "gérant"
 }
