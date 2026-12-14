@@ -26,10 +26,30 @@ const SITE = (process.env.SITE_URL || 'https://anas-pizza.vercel.app')
   .trim().replace(/\/+$/, '');
 
 const euros = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
+const { prixPilote, livraisonPilotee, cleTaille, clePlat, cleSupp } =
+  require('../api/_pilotage');
 
 function main() {
   const carte = JSON.parse(
     fs.readFileSync(path.join(RACINE, 'assets/data/carte.json'), 'utf8'));
+
+  // Les prix et les frais que le gérant a réglés dans l'espace de gestion
+  // passent avant ceux de la carte d'origine : un moteur de réponse qui
+  // annoncerait 10,90 € une pizza facturée 14,90 € ferait plus de tort que
+  // de bien. Les coordonnées, elles, sont remplacées par outils/vitrine.js.
+  let pilotage = {};
+  try {
+    pilotage = JSON.parse(
+      fs.readFileSync(path.join(RACINE, 'assets/data/pilotage.json'), 'utf8'));
+  } catch (e) { /* pas de pilotage : la carte d'origine fait foi */ }
+  const pp = (cle, origine) => prixPilote(pilotage, cle) || origine;
+  for (const cat of carte.categories) {
+    for (const t of cat.tailles || []) t.prix = pp(cleTaille(cat.id, t.id), t.prix);
+    if (cat.type !== 'pizza') for (const p of cat.plats) p.prix = pp(clePlat(p.id), p.prix);
+  }
+  for (const g of carte.supplements || []) g.prix = pp(cleSupp(g.id), g.prix);
+  carte.livraison = Object.assign({}, carte.livraison,
+    livraisonPilotee(pilotage, carte.livraison || {}));
 
   const liv0 = carte.livraison || {};
   const l = [];

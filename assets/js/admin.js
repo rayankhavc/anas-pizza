@@ -57,6 +57,7 @@
   function agir(corps, resume) {
     return appeler('POST', corps).then(function (d) {
       if (d.carte) { etat.carte = d.carte; etat.pilotage = d.pilotage; }
+      if (d.coordonnees) etat.coordonnees = d.coordonnees;
       dessiner();
       dire(d.message || resume || 'Enregistré.');
       return d;
@@ -187,7 +188,9 @@
     $('#bloc-livraison').hidden = false;
     $('#aide-prix').textContent =
       'Toutes les pizzas d’une même famille partagent le même prix. Modifier ' +
-      '« Tomate — Large » modifie donc les douze pizzas à base tomate.';
+      '« Tomate — Large » modifie donc les douze pizzas à base tomate. ' +
+      'La commande en ligne applique le nouveau prix tout de suite ; la carte ' +
+      'de l’accueil suit en une à deux minutes.';
 
     var html = etat.carte.categories.map(function (cat) {
       var lignes = cat.type === 'pizza'
@@ -209,6 +212,18 @@
     var l = etat.carte.livraison;
     $('#l-min').value = euros(l.minimum).replace(' €', '');
     $('#l-frais').value = euros(l.frais).replace(' €', '');
+  }
+
+  /* --- coordonnées ------------------------------------------------------- */
+
+  function dessinerCoordonnees() {
+    var bloc = $('#bloc-coordonnees');
+    if (!etat.droits.coordonnees || !etat.coordonnees) { bloc.hidden = true; return; }
+    bloc.hidden = false;
+    // On ne réécrit pas un champ que le gérant est en train de taper.
+    var t = $('#c-tel'), m = $('#c-email');
+    if (document.activeElement !== t) t.value = etat.coordonnees.lisible;
+    if (document.activeElement !== m) m.value = etat.coordonnees.email;
   }
 
   function dessinerPhotos() {
@@ -237,6 +252,7 @@
     dessinerRecette();
     dessinerRuptures();
     dessinerPrix();
+    dessinerCoordonnees();
     dessinerPhotos();
 
     if (!etat.publication) {
@@ -378,6 +394,15 @@
       var frais = enCentimes($('#l-frais').value);
       if (min === null || frais === null) { dire('Montant illisible.', true); return; }
       agir({ action: 'livraison', minimum: min, frais: frais }).catch(function () {});
+    });
+
+    $('#form-coordonnees').addEventListener('submit', function (e) {
+      e.preventDefault();
+      agir({
+        action: 'coordonnees',
+        telephone: $('#c-tel').value,
+        email: $('#c-email').value
+      }).catch(function () {});
     });
 
     // photos

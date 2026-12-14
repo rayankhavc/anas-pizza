@@ -10,7 +10,7 @@
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/css/styles.css?v=b515a8c3">
-<script src="assets/js/admin.js?v=46f25fe0" defer></script>
+<script src="assets/js/admin.js?v=9672dfa2" defer></script>
 </head>
 
 <body class="page-admin">
@@ -81,6 +81,28 @@
         <p class="champ">
           <label for="l-frais">Frais de livraison</label>
           <input id="l-frais" type="text" inputmode="decimal" autocomplete="off">
+        </p>
+        <button class="btn btn--sm" type="submit">Enregistrer</button>
+      </form>
+    </section>
+
+    <!-- coordonnées -->
+    <section class="adm__bloc" id="bloc-coordonnees" aria-labelledby="t-coordonnees" hidden>
+      <h2 id="t-coordonnees">Vos coordonnées</h2>
+      <p class="adm__aide">
+        Le numéro et l’adresse e-mail affichés sur tout le site : en haut des
+        pages, dans le pied de page, la FAQ, les mentions légales et la fiche
+        Google. Un seul changement ici, et le site se met à jour partout en une
+        à deux minutes.
+      </p>
+      <form class="adm__livraison" id="form-coordonnees">
+        <p class="champ">
+          <label for="c-tel">Téléphone</label>
+          <input id="c-tel" type="tel" inputmode="tel" autocomplete="off" placeholder="02 59 10 01 98">
+        </p>
+        <p class="champ">
+          <label for="c-email">Adresse e-mail</label>
+          <input id="c-email" type="email" inputmode="email" autocomplete="off">
         </p>
         <button class="btn btn--sm" type="submit">Enregistrer</button>
       </form>

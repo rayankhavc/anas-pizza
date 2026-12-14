@@ -190,14 +190,15 @@ const GERANT = { 'x-admin-code': 'code-gerant-test' };
 
   ok('le propriétaire peut tout',
     vueProprio.corps.droits.prix === true && vueProprio.corps.droits.photos === true &&
-    vueProprio.corps.droits.livraison === true && vueProprio.corps.droits.service === true);
+    vueProprio.corps.droits.livraison === true && vueProprio.corps.droits.service === true &&
+    vueProprio.corps.droits.coordonnees === true);
 
   ok('le gérant tient la boutique',
     vueGerant.corps.droits.service === true && vueGerant.corps.droits.ruptures === true);
 
   ok('mais pas les prix quand la bride est posée',
     vueGerant.corps.droits.prix === false && vueGerant.corps.droits.livraison === false &&
-    vueGerant.corps.droits.photos === false);
+    vueGerant.corps.droits.photos === false && vueGerant.corps.droits.coordonnees === false);
 
   const tentative = await appeler(admin, {
     methode: 'POST', entetes: GERANT,
@@ -361,6 +362,61 @@ const GERANT = { 'x-admin-code': 'code-gerant-test' };
     methode: 'POST', entetes: PROPRIO, corps: { action: 'livraison', minimum: 1380, frais: 299 }
   });
 
+  /* --- coordonnées -------------------------------------------------------- */
+  titre('le téléphone et l’e-mail du restaurant');
+
+  ok('l’espace affiche les coordonnées en vigueur',
+    vueProprio.corps.coordonnees && vueProprio.corps.coordonnees.lisible === '02 59 10 01 98' &&
+    vueProprio.corps.coordonnees.email === 'anas.pizza.original@gmail.com',
+    JSON.stringify(vueProprio.corps.coordonnees));
+
+  const nouvelles = await appeler(admin, {
+    methode: 'POST', entetes: PROPRIO,
+    corps: { action: 'coordonnees', telephone: '+33 6.12.34.56.78', email: ' Contact@AnasPizza.fr ' }
+  });
+  ok('un numéro saisi n’importe comment est remis au propre',
+    nouvelles.code === 200 && nouvelles.corps.coordonnees.telephone === '0612345678' &&
+    nouvelles.corps.coordonnees.lisible === '06 12 34 56 78',
+    JSON.stringify(nouvelles.corps).slice(0, 160));
+  ok('et l’adresse aussi', nouvelles.corps.coordonnees &&
+    nouvelles.corps.coordonnees.email === 'contact@anaspizza.fr');
+  ok('le gérant est prévenu que le site suit dans une à deux minutes',
+    nouvelles.corps.differe === true && /une à deux minutes/.test(nouvelles.corps.message || ''));
+
+  const telFaux = await appeler(admin, {
+    methode: 'POST', entetes: PROPRIO, corps: { action: 'coordonnees', telephone: '12 34', email: 'a@b.fr' }
+  });
+  ok('un numéro incomplet est refusé, avec un exemple', telFaux.code === 422 &&
+    /10 chiffres/.test(telFaux.corps.erreur || ''), JSON.stringify(telFaux.corps));
+
+  const mailFaux = await appeler(admin, {
+    methode: 'POST', entetes: PROPRIO, corps: { action: 'coordonnees', telephone: '0612345678', email: 'anas@' }
+  });
+  ok('une adresse e-mail incomplète aussi', mailFaux.code === 422, JSON.stringify(mailFaux.corps));
+
+  const coordGerant = await appeler(admin, {
+    methode: 'POST', entetes: GERANT, corps: { action: 'coordonnees', telephone: '0611111111', email: 'x@y.fr' }
+  });
+  ok('le gérant bridé n’y touche pas', coordGerant.code === 403);
+
+  // Le numéro nouveau doit aussi être celui que la commande donne au client
+  // quand elle ne peut pas aboutir : c'est là qu'on en a le plus besoin.
+  await appeler(admin, { methode: 'POST', entetes: PROPRIO,
+    corps: { action: 'service', ouvert: false, motif: '' } });
+  const ferme = await appeler(commande, {
+    methode: 'POST',
+    corps: { mode: 'emporter', panier: [{ plat: 'reine', taille: 'medium', quantite: 1, supplements: [] }],
+             client: { nom: 'Anas', telephone: '0612345678' } }
+  });
+  ok('la commande fermée donne le nouveau numéro',
+    ferme.code === 422 && /06 12 34 56 78/.test(ferme.corps.erreur || ''),
+    JSON.stringify(ferme.corps).slice(0, 160));
+  await appeler(admin, { methode: 'POST', entetes: PROPRIO,
+    corps: { action: 'service', ouvert: true } });
+
+  await appeler(admin, { methode: 'POST', entetes: PROPRIO,
+    corps: { action: 'coordonnees', telephone: '0259100198', email: 'anas.pizza.original@gmail.com' } });
+
   /* --- photos ------------------------------------------------------------ */
   titre('les photos de plats');
 
@@ -453,12 +509,20 @@ const GERANT = { 'x-admin-code': 'code-gerant-test' };
     commits.some((m) => /rupture tikka/.test(m)) && commits.some((m) => /12,90/.test(m)),
     commits.filter((m) => /Pilotage/.test(m)).slice(-3).join(' / '));
 
-  // Un changement de prix n'a pas besoin d'un déploiement : il est relu par
-  // l'API dans les quinze secondes. Une photo, si — elle doit passer par
-  // l'étape de construction pour être convertie.
-  ok('un changement de pilotage ne redéploie pas le site',
-    commits.filter((m) => /Pilotage/.test(m)).every((m) => /\[skip ci\]/.test(m)),
-    commits.filter((m) => /Pilotage/.test(m)).slice(0, 2).join(' / '));
+  // Une rupture ou une fermeture n'a pas besoin d'un déploiement : la page
+  // de commande relit le pilotage dans les quinze secondes. Un prix, des
+  // frais ou un numéro de téléphone, si : ils sont écrits dans la vitrine
+  // (outils/vitrine.js), qui ne se met à jour qu'à la construction du site.
+  const duSoir = commits.filter((m) => /^Pilotage : (rupture|retour|commandes)/.test(m));
+  ok('une rupture ou une fermeture ne redéploie pas le site',
+    duSoir.length > 0 && duSoir.every((m) => /\[skip ci\]/.test(m)),
+    duSoir.slice(0, 2).join(' / '));
+
+  const vitrine = commits.filter((m) => /^Pilotage : (cat:|plat:|supp:|prix |livraison |coordonnées )/.test(m));
+  ok('un prix, la livraison ou les coordonnées remettent la vitrine à jour',
+    vitrine.length >= 3 && vitrine.every((m) => !/\[skip ci\]/.test(m)) &&
+    vitrine.some((m) => /coordonnées/.test(m)) && vitrine.some((m) => /livraison/.test(m)),
+    vitrine.slice(0, 3).join(' / '));
 
   ok('une photo, elle, déclenche bien le déploiement',
     commits.filter((m) => /^Photo/.test(m)).length > 0 &&

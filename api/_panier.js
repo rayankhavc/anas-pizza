@@ -20,7 +20,7 @@
 // disque à l'exécution, il serait absent en production.
 const CARTE = require('../assets/data/carte.json');
 const { prixPilote, enRupture, livraisonPilotee,
-  cleTaille, clePlat, cleSupp } = require('./_pilotage');
+  cleTaille, clePlat, cleSupp, coordonnees } = require('./_pilotage');
 
 const MAX_QTE = 20;          // par ligne
 const MAX_LIGNES = 40;       // par commande
@@ -188,7 +188,7 @@ function calculer(lignes, mode, quand, pilotage) {
       pilotage.service.motif
         ? 'Commandes en ligne suspendues : ' + pilotage.service.motif
         : 'Les commandes en ligne sont momentanément suspendues. ' +
-          'Appelez-nous au 02 59 10 01 98.', 'mode');
+          'Appelez-nous au ' + coordonnees(pilotage).lisible + '.', 'mode');
   }
   if (!modeOuvert(mode, quand)) {
     const s = creneau(mode);
