@@ -40,6 +40,7 @@ const NEUTRE = {
   ruptures: [],
   prix: {},
   livraison: {},
+  etablissement: {},
   maj: null,
   par: null
 };
@@ -56,6 +57,7 @@ function normaliser(brut) {
     ruptures: Array.isArray(p.ruptures) ? p.ruptures.map(String) : [],
     prix: (p.prix && typeof p.prix === 'object') ? p.prix : {},
     livraison: (p.livraison && typeof p.livraison === 'object') ? p.livraison : {},
+    etablissement: (p.etablissement && typeof p.etablissement === 'object') ? p.etablissement : {},
     maj: p.maj || null,
     par: p.par || null
   };
@@ -199,8 +201,11 @@ async function lireAvecSha() {
  * @param {Function} muter  reçoit le pilotage courant, renvoie le nouveau
  * @param {String} qui      « gérant » ou « propriétaire », pour l'historique
  * @param {String} quoi     résumé lisible, il devient le message de commit
+ * @param {Object} [options]
+ * @param {boolean} [options.deployer]  remettre le site à jour (voir plus bas)
  */
-async function ecrire(muter, qui, quoi) {
+async function ecrire(muter, qui, quoi, options) {
+  const deployer = !!(options && options.deployer);
   if (!ecritureDisponible()) {
     throw Object.assign(new Error(
       'Publication non configurée : il manque GITHUB_TOKEN et GITHUB_DEPOT.'),
@@ -214,15 +219,23 @@ async function ecrire(muter, qui, quoi) {
   neuf.maj = new Date().toISOString();
   neuf.par = qui;
 
-  /* « [skip ci] » n'est pas un détail de confort. Sans lui, déclarer six
-     ruptures un samedi soir déclencherait six déploiements — pour un fichier
-     que personne ne lit au déploiement, puisqu'il est relu par l'API. On
-     brûlerait le quota de déploiements de l'hébergeur pour rien, et chaque
-     changement mettrait une minute au lieu de quinze secondes.
-     Les photos, elles, ont besoin du déploiement : elles ne passent pas par
-     ici (voir api/admin.js). */
+  /* Deux sortes de changements, deux traitements.
+
+     Une rupture ou une fermeture des commandes ne se voit que sur la page de
+     commande, qui relit le pilotage par l'API toutes les quinze secondes. Pas
+     besoin de remettre le site en ligne : « [skip ci] » l'évite. Sans lui,
+     déclarer six ruptures un samedi soir déclencherait six déploiements, on
+     brûlerait le quota de l'hébergeur et chaque geste prendrait une minute.
+
+     Un prix, des frais de livraison, un numéro de téléphone, eux, sont écrits
+     dans les pages de la vitrine — la carte de l'accueil, la FAQ, les données
+     lues par Google. Ils ne s'y mettent à jour qu'à la construction du site
+     (outils/vitrine.js). Ceux-là doivent déclencher le déploiement. C'est
+     l'oubli de cette distinction qui laissait l'accueil afficher la Tomate
+     large à 10,90 € des semaines après que le gérant l'eut passée à 14,90 €,
+     pendant que la commande, elle, facturait le bon prix. */
   await ecrireFichier(CHEMIN, JSON.stringify(neuf, null, 2) + '\n',
-    'Pilotage : ' + quoi + ' (' + qui + ') [skip ci]', sha);
+    'Pilotage : ' + quoi + ' (' + qui + ')' + (deployer ? '' : ' [skip ci]'), sha);
 
   cache = { valeur: neuf, sha: null, jusqua: Date.now() + CACHE_MS };
   return neuf;
@@ -265,9 +278,53 @@ function livraisonPilotee(pilotage, base) {
   };
 }
 
+/* --------------------------------------------------------------------------
+   Coordonnées du restaurant
+   -------------------------------------------------------------------------- */
+
+/* Les coordonnées publiées à la livraison du site. Elles restent écrites
+   telles quelles dans les fichiers du dépôt ; c'est la construction qui les
+   remplace par celles du pilotage (outils/vitrine.js), et les fonctions
+   serveur qui les lisent ici. Un seul endroit sait ce qu'elles valent. */
+const COORDONNEES = {
+  telephone: '0259100198',
+  email: 'anas.pizza.original@gmail.com'
+};
+
+/** « 0259100198 » → « 02 59 10 01 98 ». */
+const telLisible = (t) => t.replace(/(\d{2})(?=\d)/g, '$1 ');
+/** « 0259100198 » → « +33259100198 », la forme des liens tel: et de Google. */
+const telInternational = (t) => '+33' + t.slice(1);
+
+/**
+ * Un numéro français saisi n'importe comment, ramené à dix chiffres.
+ * @returns {string|null} null s'il ne ressemble pas à un numéro français
+ */
+function normaliserTelephone(brut) {
+  let t = String(brut || '').replace(/[\s.\-()]/g, '');
+  if (/^\+33\d{9}$/.test(t)) t = '0' + t.slice(3);
+  else if (/^0033\d{9}$/.test(t)) t = '0' + t.slice(4);
+  return /^0[1-9]\d{8}$/.test(t) ? t : null;
+}
+
+/** Les coordonnées en vigueur, dans les trois formes où le site les écrit. */
+function coordonnees(pilotage) {
+  const e = (pilotage && pilotage.etablissement) || {};
+  const telephone = normaliserTelephone(e.telephone) || COORDONNEES.telephone;
+  const email = typeof e.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.email)
+    ? e.email.trim() : COORDONNEES.email;
+  return {
+    telephone,
+    lisible: telLisible(telephone),
+    international: telInternational(telephone),
+    email
+  };
+}
+
 module.exports = {
   lire, ecrire, ecritureDisponible, normaliser,
   lireFichier, ecrireFichier, lireAvecSha,
   cleTaille, clePlat, cleSupp, prixPilote, enRupture, livraisonPilotee,
+  COORDONNEES, coordonnees, normaliserTelephone, telLisible, telInternational,
   CHEMIN
 };

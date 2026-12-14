@@ -22,6 +22,7 @@
 'use strict';
 
 const { euros } = require('./_panier');
+const { lire, coordonnees } = require('./_pilotage');
 
 // Lue à chaque envoi, jamais au chargement du module : figée à l'import,
 // elle dépendrait de l'ordre des « require ». Surchargeable pour les tests.
@@ -116,7 +117,8 @@ function pourRestaurant(c) {
 }
 
 /** La confirmation, pour le client. C'est sa preuve : elle porte tout. */
-function pourClient(c) {
+function pourClient(c, coord) {
+  const tel = coord || coordonnees(null);
   const sujet = 'Votre commande Anas Pizza — ' + c.total + ' (réf. ' + c.id + ')';
 
   const texte = [
@@ -133,7 +135,7 @@ function pourClient(c) {
       ? 'Livraison à : ' + (c.adresse || '—')
       : 'À retirer : 10 allée Duguay Trouin, 44000 Nantes',
     '',
-    'Une question sur votre commande : 02 59 10 01 98.',
+    'Une question sur votre commande : ' + tel.lisible + '.',
     'Gardez ce message, il vaut preuve de votre commande.'
   ].filter((l) => l !== '').join('\n');
 
@@ -150,8 +152,8 @@ function pourClient(c) {
     (c.mode === 'livraison'
       ? '<p style="margin:0"><b>Livraison à</b><br>' + echapper(c.adresse || '—') + '</p>'
       : '<p style="margin:0"><b>À retirer sur place</b><br>10 allée Duguay Trouin, 44000 Nantes</p>') +
-    '<p style="margin:20px 0 0">Une question&nbsp;? <a href="tel:+33259100198" ' +
-      'style="color:#C1440E">02 59 10 01 98</a></p>',
+    '<p style="margin:20px 0 0">Une question&nbsp;? <a href="tel:' + tel.international + '" ' +
+      'style="color:#C1440E">' + tel.lisible + '</a></p>',
     'Gardez ce message : il vaut preuve de votre commande. ' +
     'Anas Pizza Original — 10 allée Duguay Trouin, 44000 Nantes.');
 
@@ -218,7 +220,11 @@ async function prevenir(commande, emailClient) {
 
   if (adresseValide(emailClient)) {
     try {
-      await envoyer(String(emailClient).trim(), pourClient(commande));
+      // Le numéro du restaurant tel qu'il est aujourd'hui, pas celui de la
+      // livraison du site : le gérant peut l'avoir changé depuis l'admin.
+      let coord = null;
+      try { coord = coordonnees(await lire()); } catch (e) { /* valeurs d'origine */ }
+      await envoyer(String(emailClient).trim(), pourClient(commande, coord));
       bilan.client = true;
     } catch (e) {
       bilan.motifs.push('client : ' + e.message);

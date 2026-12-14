@@ -13,7 +13,7 @@
 
 const { calculer, verifierAdresse, euros, libelle } = require('./_panier');
 const { ouvrirPaiement } = require('./_paiement');
-const { lire: lirePilotage } = require('./_pilotage');
+const { lire: lirePilotage, coordonnees } = require('./_pilotage');
 
 function json(res, code, corps) {
   res.statusCode = code;
@@ -109,7 +109,7 @@ module.exports = async function handler(req, res) {
     console.error('[commande] paiement :', e.message);
     return json(res, 502, {
       erreur: 'Le paiement est momentanément indisponible. ' +
-              'Commandez par téléphone au 02 59 10 01 98.'
+              'Commandez par téléphone au ' + coordonnees(pilotage).lisible + '.'
     });
   }
 
@@ -118,7 +118,7 @@ module.exports = async function handler(req, res) {
     // un bouton tourner dans le vide.
     return json(res, 503, {
       erreur: 'Le paiement en ligne n’est pas encore activé. ' +
-              'Commandez par téléphone au 02 59 10 01 98.',
+              'Commandez par téléphone au ' + coordonnees(pilotage).lisible + '.',
       recap: { lignes: total.lignes.map(libelle), total: euros(total.total) }
     });
   }

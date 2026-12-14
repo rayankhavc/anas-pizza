@@ -459,14 +459,31 @@ et une erreur de prix se défait en regardant l'historique.
 | `GITHUB_BRANCHE` | branche visée | `main` |
 | `GITHUB_API_BASE` | adresse de l'API — **tests seulement** | la vraie adresse GitHub |
 
-Les changements sont **relus par l'API toutes les quinze secondes**, pas au
-déploiement&nbsp;: une rupture déclarée au comptoir vaut sur le site dans le
-quart de minute. Les commits de pilotage portent donc `[skip ci]` — sans ça,
-six ruptures un samedi soir déclencheraient six déploiements inutiles.
+Deux sortes de changements, deux traitements&nbsp;:
 
-Les **photos** font exception&nbsp;: elles sont écrites dans
-`assets/img/plats/<plat>.jpg` et ont besoin du déploiement pour être
-converties. Comptez une à deux minutes, l'écran le dit.
+- **Ruptures et fermeture des commandes** — relues par l'API toutes les
+  quinze secondes, pas au déploiement&nbsp;: une rupture déclarée au comptoir
+  vaut sur le site dans le quart de minute. Leurs commits portent
+  `[skip ci]`&nbsp;; sans ça, six ruptures un samedi soir déclencheraient six
+  déploiements inutiles.
+- **Prix, livraison, téléphone, e-mail** — la page de commande les applique
+  aussitôt, mais ils sont aussi écrits dans la vitrine&nbsp;: carte de
+  l'accueil, FAQ, encart livraison, données lues par Google, pied de page de
+  chaque page. Ceux-là déclenchent un déploiement, pendant lequel
+  `outils/vitrine.js` réécrit la vitrine à partir du pilotage. Comptez une à
+  deux minutes, l'écran le dit.
+
+  Avant ça, l'accueil annonçait la Tomate large à 10,90 € des semaines après
+  que le gérant l'eut passée à 14,90 € — la commande, elle, facturait juste.
+  `outils/test-vitrine.js` vérifie que chaque prix affiché est celui facturé.
+
+  Le dépôt garde toujours les valeurs d'origine&nbsp;: `outils/vitrine.js` ne
+  tourne que sur l'hébergeur (ou avec `VITRINE=1`, sans jamais commiter le
+  résultat). Sinon un prix piloté deviendrait le prix d'origine, et le bouton
+  « revenir au prix de la carte » ne ramènerait plus nulle part.
+
+Les **photos** passent aussi par le déploiement&nbsp;: elles sont écrites dans
+`assets/img/plats/<plat>.jpg` et doivent être converties.
 
 Si GitHub ne répond pas, le site continue de prendre les commandes avec la
 carte telle qu'elle est déployée. Une panne d'outil de gestion ne ferme pas

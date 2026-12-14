@@ -17,7 +17,7 @@
 ## Livraison
 
 - **Minimum de commande** : 13,80 €
-- **Frais de livraison** : 2,99 €
+- **Frais de livraison** : 2,45 €
 - **Délai estimé** : 30 min
 - **Communes desservies** :
   - Nantes (44000)
@@ -35,7 +35,7 @@ Hors de ces communes, la commande à emporter reste possible.
 
 ### Base sauce tomate
 
-Tarifs : Medium 7,90 € · Large 10,90 €
+Tarifs : Medium 7,90 € · Large 14,90 €
 
 - **4 Fromages** : Base tomate, mozzarella, chèvre, parmesan. [Végé] Allergènes : gluten, lait.
 - **Sicilienne** : Base tomate, mozzarella, câpres, anchois, olives. Allergènes : gluten, lait, poissons, sulfites.
@@ -52,7 +52,7 @@ Tarifs : Medium 7,90 € · Large 10,90 €
 
 ### Base crème fraîche
 
-Tarifs : Medium 7,90 € · Large 10,90 €
+Tarifs : Medium 7,90 € · Large 14,90 €
 
 - **Chèvre Miel** : Crème fraîche, mozzarella, fromage de chèvre, jambon, miel. [Best-seller] Allergènes : gluten, lait.
 - **Campagnarde** : Crème fraîche, mozzarella, jambon, pomme de terre, champignons, boursin. Allergènes : gluten, lait.
@@ -70,7 +70,7 @@ Tarifs : Medium 7,90 € · Large 10,90 €
 
 ### Pizzas sauce originale
 
-Tarifs : Medium 7,99 € · Large 11,90 €
+Tarifs : Medium 7,99 € · Large 13,90 €
 
 - **Bollywood** : Sauce curry, crème fraîche, mozzarella, poulet mariné, oignons, poivrons. Allergènes : gluten, lait.
 - **Buffalo BBQ** : Sauce barbecue, sauce tomate, mozzarella, viande hachée, poivrons, oignons. Allergènes : gluten, lait, moutarde.
@@ -88,7 +88,7 @@ Tarifs : Medium 9,90 € · Large 12,90 €
 
 ### Pizzas traditionnelles
 
-Tarifs : Medium 6,90 € · Large 9,90 €
+Tarifs : Medium 6,90 € · Large 12,90 €
 
 - **Pêcheur** : Sauce tomate, mozzarella, thon, œuf, olives. Allergènes : gluten, lait, oeufs, poissons.
 - **Calzone** : Sauce tomate, mozzarella, thon ou viande hachée ou jambon. Allergènes : gluten, lait, poissons.
@@ -98,7 +98,7 @@ Tarifs : Medium 6,90 € · Large 9,90 €
 
 ### Les végétariennes
 
-Tarifs : Medium 6,90 € · Large 9,90 €
+Tarifs : Medium 6,90 € · Large 12,90 €
 
 - **Margherita** : Base tomate, mozzarella, origan. [Végé] Allergènes : gluten, lait.
 - **Végétarienne** : Base tomate, mozzarella, poivrons, tomates fraîches, origan, olives. [Végé] Allergènes : gluten, lait.
@@ -107,10 +107,10 @@ Tarifs : Medium 6,90 € · Large 9,90 €
 
 ### Finger food
 
-- **Mozzarella Sticks** — 4,90 € : 6 pièces, servies avec sauce. Allergènes : gluten, lait.
+- **Mozzarella Sticks** — 5,90 € : 6 pièces, servies avec sauce. Allergènes : gluten, lait.
 - **Wings** — 5,90 € : 6 ailes de poulet croustillantes. Allergènes : gluten.
 - **Nuggets** — 4,90 € : 6 pièces, servies avec sauce. Allergènes : gluten.
-- **Maxi Tenders** — 5,90 € : 6 tenders de poulet panés. Allergènes : gluten.
+- **Maxi Tenders** — 6,90 € : 6 tenders de poulet panés. Allergènes : gluten.
 
 ### Les desserts
 
@@ -128,13 +128,13 @@ Tarifs : Medium 6,90 € · Large 9,90 €
 - **Orangina** — 2,00 € : Canette 33 cl.
 - **Lipton Ice Tea** — 2,00 € : Canette 33 cl.
 - **Tropico** — 2,00 € : Canette 33 cl.
-- **Bouteille d’eau** — 1,00 € : Eau plate, 50 cl.
+- **Bouteille d’eau** — 1,50 € : Eau plate, 50 cl.
 
 ### Suppléments
 
-- **Supplément fromage** (0,50 € l'unité) : Mozzarella, Chèvre, Cheddar, Parmesan, Boursin, Reblochon
-- **Supplément viande** (1,00 € l'unité) : Viande hachée, Merguez, Poulet, Kebab, Chorizo, Pepperoni, Jambon, Lardons, Tenders
-- **Légumes & œuf** (0,50 € l'unité) : Champignons, Poivrons, Oignons, Olives, Maïs, Jalapeños, Pomme de terre, Œuf
+- **Supplément fromage** (1,90 € l'unité) : Mozzarella, Chèvre, Cheddar, Parmesan, Boursin, Reblochon
+- **Supplément viande** (2,45 € l'unité) : Viande hachée, Merguez, Poulet, Kebab, Chorizo, Pepperoni, Jambon, Lardons, Tenders
+- **Légumes & œuf** (1,50 € l'unité) : Champignons, Poivrons, Oignons, Olives, Maïs, Jalapeños, Pomme de terre, Œuf
 
 ## Allergènes
 
@@ -150,4 +150,4 @@ Les quatorze allergènes réglementaires sont déclarés plat par plat sur https
 
 ---
 
-Fichier généré le 2026-10-09 depuis la carte du restaurant. Les prix font foi sur le site.
+Fichier généré le 2026-12-14 depuis la carte du restaurant. Les prix font foi sur le site.

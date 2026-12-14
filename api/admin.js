@@ -30,7 +30,8 @@
 
 const {
   lire, ecrire, ecritureDisponible, ecrireFichier,
-  cleTaille, clePlat, cleSupp, prixPilote, enRupture, livraisonPilotee
+  cleTaille, clePlat, cleSupp, prixPilote, enRupture, livraisonPilotee,
+  coordonnees, normaliserTelephone
 } = require('./_pilotage');
 const { carte, euros } = require('./_panier');
 const garde = require('./_garde');
@@ -69,7 +70,10 @@ function identifier(code) {
     return {
       profil: 'proprietaire',
       titre: 'Propriétaire du site',
-      droits: { service: true, ruptures: true, prix: true, livraison: true, photos: true }
+      droits: {
+        service: true, ruptures: true, prix: true, livraison: true, photos: true,
+        coordonnees: true
+      }
     };
   }
   if (gerant && memeCode(code, gerant)) {
@@ -78,7 +82,7 @@ function identifier(code) {
       titre: 'Gérant du restaurant',
       droits: {
         service: true, ruptures: true,
-        prix: edition, livraison: edition, photos: edition
+        prix: edition, livraison: edition, photos: edition, coordonnees: edition
       }
     };
   }
@@ -231,6 +235,7 @@ const ACTIONS = {
     const valeur = remise ? null : centimes(corps.prix);
     return {
       droit: 'prix',
+      deployer: true,    // la carte de l'accueil l'affiche : voir outils/vitrine.js
       resume: remise ? 'prix d’origine ' + cle : cle + ' à ' + euros(valeur),
       muter: (p) => {
         if (remise) delete p.prix[cle]; else p.prix[cle] = valeur;
@@ -245,8 +250,34 @@ const ACTIONS = {
     const frais = centimes(corps.frais);
     return {
       droit: 'livraison',
+      deployer: true,    // écrits dans la FAQ et l'encart livraison de l'accueil
       resume: 'livraison ' + euros(minimum) + ' min, ' + euros(frais) + ' de frais',
       muter: (p) => { p.livraison = { minimum, frais }; return p; }
+    };
+  },
+
+  /**
+   * Le téléphone et l'adresse e-mail affichés sur le site.
+   *
+   * Ils sont écrits dans une quinzaine de pages — en-tête, pied de page,
+   * FAQ, mentions légales, données lues par Google, messages d'erreur de la
+   * commande. Les changer à la main, c'était en oublier un à coup sûr. Ici,
+   * un seul geste, et la construction du site les remplace partout.
+   */
+  coordonnees(corps) {
+    const telephone = normaliserTelephone(corps.telephone);
+    if (!telephone) {
+      throw new Refus('Numéro de téléphone invalide : 10 chiffres, comme 06 12 34 56 78.');
+    }
+    const email = String(corps.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {
+      throw new Refus('Adresse e-mail invalide.');
+    }
+    return {
+      droit: 'coordonnees',
+      deployer: true,
+      resume: 'coordonnées ' + telephone.replace(/(\d{2})(?=\d)/g, '$1 ') + ', ' + email,
+      muter: (p) => { p.etablissement = { telephone, email }; return p; }
     };
   }
 };
@@ -359,6 +390,7 @@ module.exports = async function handler(req, res) {
       publication: ecritureDisponible(),
       pilotage,
       carte: carteAdmin(pilotage),
+      coordonnees: coordonnees(pilotage),
       scenes: Object.keys(SCENES).map((id) => ({ id, nom: SCENES[id] })),
       recette
     });
@@ -407,12 +439,18 @@ module.exports = async function handler(req, res) {
       });
     }
 
-    const pilotage = await ecrire(acte.muter, qui, acte.resume);
+    const pilotage = await ecrire(acte.muter, qui, acte.resume, { deployer: acte.deployer });
     return json(res, 200, {
       fait: true,
-      message: 'Enregistré.',
+      // Le gérant doit savoir que la vitrine suit avec un temps de retard,
+      // sinon il recharge l'accueil, voit l'ancien prix et recommence.
+      message: acte.deployer
+        ? 'Enregistré. Le site se met à jour d’ici une à deux minutes.'
+        : 'Enregistré.',
+      differe: !!acte.deployer,
       pilotage,
-      carte: carteAdmin(pilotage)
+      carte: carteAdmin(pilotage),
+      coordonnees: coordonnees(pilotage)
     });
   } catch (e) {
     if (e instanceof Refus) return json(res, e.code, { erreur: e.message });

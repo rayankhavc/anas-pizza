@@ -294,4 +294,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { main, centimes, allergenes, ALLERGENES, OFFRES };
+module.exports = { main, centimes, allergenes, ALLERGENES, OFFRES, plats, slug, decode, sansBalises };
