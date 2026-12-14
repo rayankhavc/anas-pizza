@@ -5,7 +5,7 @@
   },
   "ruptures": [],
   "prix": {
-    "cat:tomate:large": 1290,
+    "cat:tomate:large": 1490,
     "cat:creme:large": 1290,
     "cat:tradition:large": 1090,
     "cat:veggie:large": 1090,
@@ -17,6 +17,6 @@
     "minimum": 1380,
     "frais": 245
   },
-  "maj": "2026-11-06T16:41:45.240Z",
+  "maj": "2026-12-14T11:18:01.634Z",
   "par": "gérant"
 }
