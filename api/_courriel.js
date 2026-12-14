@@ -133,7 +133,7 @@ function pourClient(c, coord) {
     '',
     c.mode === 'livraison'
       ? 'Livraison à : ' + (c.adresse || '—')
-      : 'À retirer : 10 allée Duguay Trouin, 44000 Nantes',
+      : 'À retirer : ' + tel.adresse,
     '',
     'Une question sur votre commande : ' + tel.lisible + '.',
     'Gardez ce message, il vaut preuve de votre commande.'
@@ -151,11 +151,11 @@ function pourClient(c, coord) {
     '<p style="font-size:18px;margin:14px 0 20px"><b>Total payé : ' + echapper(c.total) + '</b></p>' +
     (c.mode === 'livraison'
       ? '<p style="margin:0"><b>Livraison à</b><br>' + echapper(c.adresse || '—') + '</p>'
-      : '<p style="margin:0"><b>À retirer sur place</b><br>10 allée Duguay Trouin, 44000 Nantes</p>') +
+      : '<p style="margin:0"><b>À retirer sur place</b><br>' + echapper(tel.adresse) + '</p>') +
     '<p style="margin:20px 0 0">Une question&nbsp;? <a href="tel:' + tel.international + '" ' +
       'style="color:#C1440E">' + tel.lisible + '</a></p>',
     'Gardez ce message : il vaut preuve de votre commande. ' +
-    'Anas Pizza Original — 10 allée Duguay Trouin, 44000 Nantes.');
+    'Anas Pizza Original — ' + echapper(tel.adresse) + '.');
 
   return { sujet, texte, html };
 }

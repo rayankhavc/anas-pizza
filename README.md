@@ -470,7 +470,10 @@ Deux sortes de changements, deux traitements&nbsp;:
   aussitôt, mais ils sont aussi écrits dans la vitrine&nbsp;: carte de
   l'accueil, FAQ, encart livraison, données lues par Google, pied de page de
   chaque page. Ceux-là déclenchent un déploiement, pendant lequel
-  `outils/vitrine.js` réécrit la vitrine à partir du pilotage. Comptez une à
+  `outils/vitrine.js` réécrit la vitrine à partir du pilotage — horaires,
+  textes, adresse et zone compris. Les phrases qu'il remplace sont listées
+  dans le script&nbsp;; si quelqu'un reformule l'une d'elles dans une page,
+  `outils/test-vitrine.js` échoue au lieu de laisser la phrase figée. Comptez une à
   deux minutes, l'écran le dit.
 
   Avant ça, l'accueil annonçait la Tomate large à 10,90 € des semaines après
@@ -501,7 +504,28 @@ le restaurant.
   « Base sauce tomate — Large » modifie les douze pizzas de la famille), un
   prix par entrée, dessert et boisson, un par groupe de suppléments. Chaque
   prix modifié affiche un bouton qui le ramène à celui de la carte.
-- **La livraison** — minimum de commande et frais.
+- **La carte** — ajouter un plat, le renommer, changer ses ingrédients ou
+  son étiquette, le retirer. L'espace modifie `index.html` lui-même, via
+  `api/_carte-source.js`, et fait relire le résultat par `outils/carte.js`
+  avant de publier : une modification qui casserait la carte est refusée
+  devant le gérant, pas une minute plus tard dans la construction. Chaque plat
+  porte un `data-plat` fixe&nbsp;: renommé, il garde son prix piloté, ses
+  ruptures et sa photo. Un plat ajouté sans photo affiche une illustration
+  commune (`_pizza.svg`, `_plat.svg`) que sa photo remplace dès qu'elle est
+  envoyée. Les allergènes se recalculent à partir des ingrédients.
+- **La livraison** — minimum de commande, frais, et communes livrées (une
+  par ligne). Le serveur refuse tout code postal absent de la liste&nbsp;; la
+  commande à emporter, elle, ne dépend jamais de la zone.
+- **Les horaires** — jour par jour (ouvert ou fermé, de quelle heure à
+  quelle heure), et les créneaux de livraison et d'emporter. Une commande
+  n'est acceptée que dans le créneau de son mode ET pendant l'ouverture de
+  la salle&nbsp;; une nuit qui passe minuit appartient à la veille. Tant que
+  les jours n'ont pas été réglés, seuls les créneaux comptent, comme avant.
+- **Les textes** — l'accroche de l'accueil, « La maison », et une annonce
+  du moment en haut de l'accueil, cachée quand elle est vide.
+- **Les coordonnées** — téléphone, e-mail, adresse. Après un déménagement,
+  les coordonnées GPS sont retirées des données Google plutôt que laissées
+  fausses, et les phrases qui décrivent l'ancien quartier aussi.
 - **Les photos** — les quatre du restaurant (accueil, devanture, salle,
   pizzas) et les 58 plats. La photo est réduite dans le navigateur avant
   l'envoi&nbsp;: une photo de téléphone brute pèse quatre mégaoctets pour un

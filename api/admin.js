@@ -31,10 +31,12 @@
 const {
   lire, ecrire, ecritureDisponible, ecrireFichier,
   cleTaille, clePlat, cleSupp, prixPilote, enRupture, livraisonPilotee,
-  coordonnees, normaliserTelephone
+  coordonnees, normaliserTelephone, ORDRE_JOURS, HHMM,
+  textes, TEXTES, LONGUEURS, texteNet
 } = require('./_pilotage');
-const { carte, euros } = require('./_panier');
+const { carte, euros, horaires: horairesEnCours } = require('./_panier');
 const garde = require('./_garde');
+const carteSource = require('./_carte-source');
 const { commandesPayees, prestataire } = require('./_paiement');
 const { debutService } = require('./cuisine');
 
@@ -72,7 +74,7 @@ function identifier(code) {
       titre: 'Propriétaire du site',
       droits: {
         service: true, ruptures: true, prix: true, livraison: true, photos: true,
-        coordonnees: true
+        coordonnees: true, carte: true, horaires: true, textes: true
       }
     };
   }
@@ -82,7 +84,8 @@ function identifier(code) {
       titre: 'Gérant du restaurant',
       droits: {
         service: true, ruptures: true,
-        prix: edition, livraison: edition, photos: edition, coordonnees: edition
+        prix: edition, livraison: edition, photos: edition, coordonnees: edition,
+        carte: edition, horaires: edition, textes: edition
       }
     };
   }
@@ -127,6 +130,8 @@ function carteAdmin(pilotage) {
       plats: cat.plats.map((p) => ({
         id: p.id,
         nom: p.nom,
+        description: p.description || '',
+        badge: (p.badges && p.badges[0]) || null,
         photo: p.photo || null,
         rupture: enRupture(pilotage, p.id),
         cle: cat.type === 'pizza' ? null : clePlat(p.id),
@@ -257,6 +262,90 @@ const ACTIONS = {
   },
 
   /**
+   * Les horaires de la salle, jour par jour, et ceux de la commande en ligne.
+   *
+   * Ils agissent tout de suite sur la commande (le serveur relit le pilotage)
+   * et, après la mise à jour du site, sur tout ce qui les écrit en toutes
+   * lettres : le tableau des horaires, la FAQ, les données lues par Google.
+   */
+  horaires(corps) {
+    const entree = corps.jours || {};
+    const jours = {};
+    for (const j of ORDRE_JOURS) {
+      const x = entree[j] || {};
+      const ferme = x.ferme === true;
+      const ouverture = String(x.ouverture || '');
+      const fermeture = String(x.fermeture || '');
+      if (!ferme) {
+        if (!HHMM.test(ouverture) || !HHMM.test(fermeture)) {
+          throw new Refus('Heure illisible le ' + j + ' : écrivez-la comme 11:30.');
+        }
+        if (ouverture === fermeture) {
+          throw new Refus('Le ' + j + ', l’heure d’ouverture et de fermeture sont les mêmes.');
+        }
+      }
+      jours[j] = {
+        ferme,
+        ouverture: HHMM.test(ouverture) ? ouverture : '11:30',
+        fermeture: HHMM.test(fermeture) ? fermeture : '02:00'
+      };
+    }
+    if (ORDRE_JOURS.every((j) => jours[j].ferme)) {
+      throw new Refus('Au moins un jour doit rester ouvert.');
+    }
+    const creneau = (mode, nom) => {
+      const x = corps[mode] || {};
+      const debut = String(x.debut || '');
+      const fin = String(x.fin || '');
+      if (!HHMM.test(debut) || !HHMM.test(fin) || debut === fin) {
+        throw new Refus('Heures de ' + nom + ' illisibles : écrivez-les comme 11:30.');
+      }
+      return { debut, fin };
+    };
+    const livraison = creneau('livraison', 'livraison');
+    const emporter = creneau('emporter', 'commande à emporter');
+    const fermes = ORDRE_JOURS.filter((j) => jours[j].ferme);
+    return {
+      droit: 'horaires',
+      deployer: true,
+      resume: 'horaires' + (fermes.length ? ', fermé le ' + fermes.join(' et ') : ', 7j/7'),
+      muter: (p) => { p.horaires = { jours, livraison, emporter }; return p; }
+    };
+  },
+
+  /**
+   * Les textes de l'accueil et l'annonce du moment.
+   *
+   * Un texte laissé vide revient à celui d'origine ; une annonce laissée vide
+   * disparaît. Texte brut seulement : le site l'échappe à la construction, un
+   * « <b> » tapé s'affiche tel quel au lieu de casser la page.
+   */
+  textes(corps) {
+    const neuf = {};
+    const changes = [];
+    for (const k of Object.keys(TEXTES)) {
+      if (corps[k] === undefined) continue;
+      const v = texteNet(corps[k], LONGUEURS[k]);
+      if (String(corps[k]).replace(/\s+/g, ' ').trim().length > LONGUEURS[k]) {
+        throw new Refus('Texte trop long (' + LONGUEURS[k] + ' caractères au plus).');
+      }
+      neuf[k] = v === TEXTES[k] ? '' : v;   // remettre le texte d'origine, c'est ne plus le modifier
+      changes.push(k === 'annonce' ? (v ? 'annonce' : 'annonce retirée') : 'texte « ' + k + ' »');
+    }
+    if (!changes.length) throw new Refus('Aucun texte reçu.');
+    return {
+      droit: 'textes',
+      deployer: true,
+      resume: changes.join(', '),
+      muter: (p) => {
+        p.textes = Object.assign({}, p.textes, neuf);
+        for (const k of Object.keys(p.textes)) if (!p.textes[k]) delete p.textes[k];
+        return p;
+      }
+    };
+  },
+
+  /**
    * Le téléphone et l'adresse e-mail affichés sur le site.
    *
    * Ils sont écrits dans une quinzaine de pages — en-tête, pied de page,
@@ -273,11 +362,54 @@ const ACTIONS = {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) {
       throw new Refus('Adresse e-mail invalide.');
     }
+
+    // L'adresse est facultative dans la requête : un ancien écran qui ne
+    // l'envoie pas ne doit pas l'effacer.
+    let adresse;
+    if (corps.rue !== undefined) {
+      const rue = String(corps.rue || '').replace(/\s+/g, ' ').trim();
+      const cp = String(corps.cp || '').trim();
+      const ville = String(corps.ville || '').replace(/\s+/g, ' ').trim();
+      if (rue.length < 5 || rue.length > 80) throw new Refus('Indiquez le numéro et la rue du restaurant.');
+      if (!/^\d{5}$/.test(cp)) throw new Refus('Code postal invalide : 5 chiffres.');
+      if (ville.length < 2 || ville.length > 50) throw new Refus('Indiquez la ville.');
+      adresse = { rue, cp, ville };
+    }
     return {
       droit: 'coordonnees',
       deployer: true,
-      resume: 'coordonnées ' + telephone.replace(/(\d{2})(?=\d)/g, '$1 ') + ', ' + email,
-      muter: (p) => { p.etablissement = { telephone, email }; return p; }
+      resume: 'coordonnées ' + telephone.replace(/(\d{2})(?=\d)/g, '$1 ') + ', ' + email +
+        (adresse ? ', ' + adresse.rue + ' ' + adresse.cp + ' ' + adresse.ville : ''),
+      muter: (p) => {
+        const avant = (p.etablissement && p.etablissement.adresse) || undefined;
+        p.etablissement = { telephone, email };
+        const a = adresse || avant;
+        if (a) p.etablissement.adresse = a;
+        return p;
+      }
+    };
+  },
+
+  /**
+   * Les communes livrées. Une ligne par commune : « 44000 Nantes ». Le
+   * serveur refuse à la commande tout code postal absent de la liste.
+   */
+  zone(corps) {
+    const lignes = String(corps.communes || '').split(/\n|;/).map((l) => l.trim()).filter(Boolean);
+    const communes = [];
+    for (const l of lignes) {
+      const m = /^(\d{5})\s*[-–—,:]?\s*(.{2,50})$/.exec(l);
+      if (!m) throw new Refus('Ligne illisible : « ' + l.slice(0, 40) + ' ». Écrivez « 44000 Nantes ».');
+      const nom = m[2].replace(/\s+/g, ' ').trim();
+      if (!communes.some((c) => c.cp === m[1] && c.nom === nom)) communes.push({ cp: m[1], nom });
+    }
+    if (!communes.length) throw new Refus('Indiquez au moins une commune livrée.');
+    if (communes.length > 60) throw new Refus('Soixante communes au plus.');
+    return {
+      droit: 'livraison',
+      deployer: true,
+      resume: 'zone de livraison : ' + communes.length + ' commune(s)',
+      muter: (p) => { p.zone = communes; return p; }
     };
   }
 };
@@ -350,6 +482,39 @@ async function changerPhoto(corps, qui) {
 }
 
 /* --------------------------------------------------------------------------
+   La carte elle-même — voir api/_carte-source.js
+   -------------------------------------------------------------------------- */
+
+const OPERATIONS_CARTE = {
+  ajouterPlat: 'ajouter',
+  modifierPlat: 'modifier',
+  retirerPlat: 'retirer'
+};
+
+/**
+ * Modifie index.html dans le dépôt. Le commit déclenche la construction du
+ * site, qui régénère tout ce qui découle de la carte : commande, allergènes,
+ * données Google. Le sha relu juste avant protège d'une écriture croisée :
+ * deux téléphones qui ajoutent un plat en même temps, GitHub refuse le
+ * second en 409 au lieu d'effacer le premier.
+ */
+async function changerCarte(nom, corps, qui) {
+  const { lireFichier } = require('./_pilotage');
+  const f = await lireFichier('index.html');
+  if (!f) throw new Error('index.html introuvable dans le dépôt');
+  let r;
+  try {
+    r = carteSource[OPERATIONS_CARTE[nom]](f.contenu.toString('utf8'), corps);
+  } catch (e) {
+    if (e.refusCarte) throw new Refus(e.message);
+    throw e;
+  }
+  await ecrireFichier('index.html', Buffer.from(r.html, 'utf8'),
+    'Carte : ' + r.resume + ' (' + qui + ')', f.sha);
+  return r;
+}
+
+/* --------------------------------------------------------------------------
    Point d'entrée
    -------------------------------------------------------------------------- */
 
@@ -391,6 +556,9 @@ module.exports = async function handler(req, res) {
       pilotage,
       carte: carteAdmin(pilotage),
       coordonnees: coordonnees(pilotage),
+      etiquettes: carteSource.BADGES,
+      horaires: horairesEnCours(pilotage),
+      textes: textes(pilotage),
       scenes: Object.keys(SCENES).map((id) => ({ id, nom: SCENES[id] })),
       recette
     });
@@ -429,6 +597,22 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    if (OPERATIONS_CARTE[nom]) {
+      if (!moi.droits.carte) {
+        return json(res, 403, { erreur: 'La carte n’est pas ouverte à ce profil.' });
+      }
+      if (!ecritureDisponible()) {
+        return json(res, 503, { erreur: 'Publication non configurée (GITHUB_TOKEN absent).' });
+      }
+      const r = await changerCarte(nom, corps, qui);
+      return json(res, 200, {
+        fait: true,
+        differe: true,
+        id: r.id,
+        message: 'Enregistré. La carte du site se met à jour d’ici une à deux minutes.'
+      });
+    }
+
     const fabrique = ACTIONS[nom];
     if (!fabrique) return json(res, 400, { erreur: 'Action inconnue.' });
 
@@ -450,7 +634,9 @@ module.exports = async function handler(req, res) {
       differe: !!acte.deployer,
       pilotage,
       carte: carteAdmin(pilotage),
-      coordonnees: coordonnees(pilotage)
+      coordonnees: coordonnees(pilotage),
+      horaires: horairesEnCours(pilotage),
+      textes: textes(pilotage)
     });
   } catch (e) {
     if (e instanceof Refus) return json(res, e.code, { erreur: e.message });

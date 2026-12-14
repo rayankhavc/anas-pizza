@@ -101,10 +101,44 @@
     return (parseInt(p[0], 10) || 0) * 60 + (parseInt(p[1], 10) || 0);
   }
 
+  // Horaires réglés dans l'espace de gestion, servis par /api/pilotage.
+  var horaires = null;
+
   function creneau(mode) {
+    if (horaires && horaires[mode]) return horaires[mode];
     var c = (carte && carte.livraison && carte.livraison.creneaux) || {};
     var s = c[mode];
     return (s && s.debut && s.fin) ? s : null;
+  }
+
+  var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+
+  /** Le jour de la semaine à Paris, 0 = dimanche. */
+  function jourParis() {
+    try {
+      var j = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', weekday: 'short' })
+        .format(new Date());
+      return { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[j];
+    } catch (e) { return new Date().getDay(); }
+  }
+
+  /* La salle est-elle ouverte ? Même règle que salleOuverte() dans
+     api/_pilotage.js : une nuit qui passe minuit appartient à la veille. */
+  function salleOuverte() {
+    if (!horaires || !horaires.jours || !horaires.joursPilotes) return true;
+    var m = minutesParis();
+    var j = jourParis();
+    var auj = horaires.jours[JOURS[j]];
+    if (auj && !auj.ferme) {
+      var o = enMinutes(auj.ouverture), f = enMinutes(auj.fermeture);
+      if (f > o ? (m >= o && m < f) : m >= o) return true;
+    }
+    var veille = horaires.jours[JOURS[(j + 6) % 7]];
+    if (veille && !veille.ferme) {
+      var ov = enMinutes(veille.ouverture), fv = enMinutes(veille.fermeture);
+      if (fv <= ov && m < fv) return true;
+    }
+    return false;
   }
 
   /* Fenêtre d'essai : voir outils/carte.js. Le serveur applique la même
@@ -125,7 +159,8 @@
     var fin = enMinutes(s.fin);
     if (fin <= debut) fin += 1440;
     var m = minutesParis();
-    return (m >= debut && m < fin) || (m + 1440 >= debut && m + 1440 < fin);
+    var dansCreneau = (m >= debut && m < fin) || (m + 1440 >= debut && m + 1440 < fin);
+    return dansCreneau && salleOuverte();
   }
 
   /** « 00:00 » se dit « minuit », pas « 00h00 ». */
@@ -633,8 +668,11 @@
       rien = document.createElement('p');
       rien.id = 'tout-ferme';
       rien.className = 'cmd__erreur';
-      rien.textContent = 'Les commandes en ligne sont fermées pour le moment. ' +
-        'Nous les rouvrons à ' + heureLisible((creneau('emporter') || {}).debut || '11:30') + '.';
+      rien.textContent = salleOuverte()
+        ? 'Les commandes en ligne sont fermées pour le moment. ' +
+          'Nous les rouvrons à ' + heureLisible((creneau('emporter') || {}).debut || '11:30') + '.'
+        : 'Le restaurant est fermé en ce moment : les commandes en ligne ' +
+          'reprennent à sa prochaine ouverture.';
       var modes = $('.modes');
       if (modes) modes.parentNode.insertBefore(rien, modes);
     } else if (!ferme && rien) {
@@ -762,7 +800,13 @@
         var v = p.livraison[k];
         if (typeof v === 'number' && v >= 0 && v % 1 === 0) c.livraison[k] = v;
       });
+      // la zone de livraison réglée dans l'espace de gestion
+      if (Array.isArray(p.livraison.communes) && p.livraison.communes.length) {
+        c.livraison.communes = p.livraison.communes;
+      }
     }
+
+    if (p.horaires && p.horaires.jours) horaires = p.horaires;
 
     if (p.service && p.service.ouvert === false) {
       suspendu = p.service.motif

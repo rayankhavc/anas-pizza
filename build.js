@@ -86,7 +86,14 @@ async function main() {
 
     // la vignette de la carte pointe vers la version 256
     const before = html;
-    html = html.split(PLATS + '/' + p.slug + '.svg').join(OPT.replace(/\\/g, '/') + '/' + p.slug + '-256.webp');
+    const vignette = OPT.replace(/\\/g, '/') + '/' + p.slug + '-256.webp';
+    html = html.split(PLATS + '/' + p.slug + '.svg').join(vignette);
+    // Un plat ajouté depuis l'espace de gestion n'a pas d'illustration à son
+    // nom : il affiche l'illustration commune (_pizza.svg, _plat.svg). On le
+    // retrouve alors par son identifiant, et sa photo prend la place.
+    html = html.replace(
+      new RegExp('(<article class="item" data-plat="' + p.slug + '"><img class="item__img" src=")[^"]*(")'),
+      '$1' + vignette + '$2');
     if (html !== before) {
       done++;
       console.log('[build] ' + p.file + ' → ' + p.slug + '-256.webp (' + ko(small) + ') + -720.webp (' + ko(large) + ')');

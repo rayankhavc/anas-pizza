@@ -26,7 +26,7 @@ const SITE = (process.env.SITE_URL || 'https://anas-pizza.vercel.app')
   .trim().replace(/\/+$/, '');
 
 const euros = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
-const { prixPilote, livraisonPilotee, cleTaille, clePlat, cleSupp } =
+const { prixPilote, livraisonPilotee, cleTaille, clePlat, cleSupp, horairesEnVigueur } =
   require('../api/_pilotage');
 
 function main() {
@@ -67,9 +67,13 @@ function main() {
   ligne('- **Adresse** : 10 allée Duguay Trouin, 44000 Nantes, France');
   ligne('- **Téléphone** : 02 59 10 01 98');
   ligne('- **E-mail** : anas.pizza.original@gmail.com');
-  ligne('- **Horaires du restaurant** : 7 jours sur 7, de 11h30 à 2h du matin. Service continu, midi et soir.');
+  // Les horaires réglés dans l'espace de gestion, rédigés comme sur le site.
+  const { textesHoraires } = require('./vitrine');
+  const hv = horairesEnVigueur(pilotage, liv0.creneaux);
+  const th = textesHoraires(hv);
+  ligne('- **Horaires du restaurant** : ' + th.resumeLlms + '. Service continu, midi et soir.');
   const heure = (h) => (h === '00:00' ? 'minuit' : h.replace(':', 'h'));
-  const cr = liv0.creneaux || {};
+  const cr = { livraison: hv.livraison, emporter: hv.emporter };
   if (cr.livraison) {
     ligne('- **Horaires de livraison** : de ' + heure(cr.livraison.debut) +
       ' à ' + heure(cr.livraison.fin) + '.');

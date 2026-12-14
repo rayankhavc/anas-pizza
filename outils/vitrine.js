@@ -48,11 +48,164 @@ const path = require('path');
 
 const {
   normaliser, cleTaille, clePlat, cleSupp, prixPilote, livraisonPilotee,
-  coordonnees, COORDONNEES, telLisible, telInternational
+  coordonnees, COORDONNEES, telLisible, telInternational,
+  horairesEnVigueur, ORDRE_JOURS, textes, remplacementsAdresse
 } = require('../api/_pilotage');
 const { plats: lirePlats } = require('./carte');
 
 const euros = (c) => (c / 100).toFixed(2).replace('.', ',') + ' €';
+const echapper = (s) => String(s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/* -------------------------------------------------------------------------- */
+/* Les horaires en toutes lettres                                              */
+/* -------------------------------------------------------------------------- */
+
+/* Les phrases d'horaires telles qu'elles sont écrites dans les fichiers du
+   dépôt, avec les horaires d'origine. La construction les remplace par leur
+   version du jour. outils/test-vitrine.js vérifie deux choses : qu'avec les
+   horaires d'origine, chaque phrase se régénère mot pour mot (sinon la
+   règle serait fausse), et que chacune est bien trouvée dans les pages
+   (sinon quelqu'un a reformulé le texte et la phrase ne suivrait plus). */
+const PHRASES_HORAIRES = {
+  slogan: '7j/7 dès 11h30',
+  resume: 'Ouvert 7j/7 de 11h30 à 2h du matin',
+  faq: 'Nous sommes ouverts 7 jours sur 7, de 11h30 à 2h du matin.',
+  nuit: 'Jusqu’à 2h du matin, tous les jours de la semaine.',
+  service: 'Service en continu dès 11h30, jusqu’à 2h du matin, sept jours sur sept.',
+  creneaux: 'Livraison 11h30 – minuit · À emporter 11h30 – 1h30',
+  plageLivraison: 'de 11h30 à minuit',
+  apresLivraison: 'Après minuit, la commande à emporter reste possible jusqu’à 1h30.',
+  cgvSalle: 'tous les jours de 11h30 à 2h du matin',
+  cgvEmporter: 'à emporter</strong> de 11h30 à 1h30'
+};
+
+const minutes = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+
+/** « 11:30 » → « 11h30 », « 18:00 » → « 18h », « 00:00 » → « minuit » */
+function heure(hhmm) {
+  if (hhmm === '00:00') return 'minuit';
+  const [h, m] = hhmm.split(':');
+  return String(Number(h)) + 'h' + (m === '00' ? '' : m);
+}
+/** Une heure de fermeture : « 02:00 » se dit « 2h du matin ». */
+function heureFin(hhmm) {
+  const m = minutes(hhmm);
+  return m > 0 && m < 6 * 60 ? heure(hhmm) + ' du matin' : heure(hhmm);
+}
+/** « 02:00 » → « 02h00 », la forme du tableau des horaires. */
+const heureTableau = (hhmm) => hhmm.replace(':', 'h');
+
+/** « le lundi », « le lundi et le mardi », « le lundi, le mardi et le jeudi » */
+function listeJours(jours) {
+  const l = jours.map((j) => 'le ' + j);
+  return l.length === 1 ? l[0] : l.slice(0, -1).join(', ') + ' et ' + l[l.length - 1];
+}
+
+/**
+ * Tout ce qu'on dit des horaires, rédigé à partir de ceux du jour.
+ * Avec les horaires d'origine, chaque phrase est mot pour mot celle des
+ * fichiers du dépôt.
+ */
+function textesHoraires(h) {
+  const ouverts = ORDRE_JOURS.filter((j) => !h.jours[j].ferme);
+  const fermes = ORDRE_JOURS.filter((j) => h.jours[j].ferme);
+  const tous = fermes.length === 0;
+  const ref = h.jours[ouverts[0]];
+  const uniforme = ouverts.every((j) => h.jours[j].ouverture === ref.ouverture &&
+    h.jours[j].fermeture === ref.fermeture);
+  const memeOuverture = ouverts.every((j) => h.jours[j].ouverture === ref.ouverture);
+  const sauf = fermes.length ? 'sauf ' + listeJours(fermes) : '';
+  const plage = (o, f) => 'de ' + heure(o) + ' à ' + heureFin(f);
+
+  // « du lundi au jeudi de 11h30 à minuit, le vendredi et le samedi de 11h30
+  // à 2h du matin, fermé le dimanche » : les jours voisins identiques groupés
+  const groupes = [];
+  for (const j of ORDRE_JOURS) {
+    const x = h.jours[j];
+    const cle = x.ferme ? 'ferme' : x.ouverture + '-' + x.fermeture;
+    const g = groupes[groupes.length - 1];
+    if (g && g.cle === cle) g.jours.push(j); else groupes.push({ cle, jours: [j], x });
+  }
+  const nomGroupe = (jours) => jours.length >= 3
+    ? 'du ' + jours[0] + ' au ' + jours[jours.length - 1] : listeJours(jours);
+  const detail = groupes.map((g) => g.x.ferme
+    ? 'fermé ' + nomGroupe(g.jours)
+    : nomGroupe(g.jours) + ' ' + plage(g.x.ouverture, g.x.fermeture)).join(', ');
+
+  // la fermeture la plus tardive, nuit comprise
+  const finMax = ouverts.map((j) => h.jours[j]).reduce((a, x) => {
+    const f = minutes(x.fermeture) <= minutes(x.ouverture) ? minutes(x.fermeture) + 1440 : minutes(x.fermeture);
+    return f > a.m ? { m: f, hhmm: x.fermeture } : a;
+  }, { m: -1, hhmm: ref.fermeture }).hhmm;
+
+  const slogan = [tous ? '7j/7' : '', memeOuverture ? 'dès ' + heure(ref.ouverture) : '']
+    .filter(Boolean).join(' ') + (sauf ? (tous || memeOuverture ? ', ' : '') + sauf : '');
+
+  const L = h.livraison;
+  const E = h.emporter;
+  const finRelative = (c) => {
+    const d = minutes(c.debut);
+    const f = minutes(c.fin);
+    return f <= d ? f + 1440 : f;
+  };
+  let apres = '';
+  if (L && E && finRelative(E) > finRelative(L)) {
+    apres = 'Après ' + heure(L.fin) + ', la commande à emporter reste possible jusqu’à ' + heure(E.fin) + '.';
+  }
+
+  const phrases = {
+    slogan,
+    resume: 'Ouvert ' + (uniforme ? (tous ? '7j/7 ' : '') + plage(ref.ouverture, ref.fermeture) +
+      (sauf ? ', ' + sauf : '') : detail),
+    faq: 'Nous sommes ouverts ' + (uniforme
+      ? (tous ? '7 jours sur 7, ' + plage(ref.ouverture, ref.fermeture)
+        : plage(ref.ouverture, ref.fermeture) + ', tous les jours ' + sauf)
+      : detail) + '.',
+    nuit: 'Jusqu’à ' + heureFin(uniforme ? ref.fermeture : finMax) + ', ' +
+      (uniforme ? (tous ? 'tous les jours de la semaine' : 'tous les jours ' + sauf) : 'selon les jours') + '.',
+    service: uniforme
+      ? 'Service en continu dès ' + heure(ref.ouverture) + ', jusqu’à ' + heureFin(ref.fermeture) + ', ' +
+        (tous ? 'sept jours sur sept' : 'tous les jours ' + sauf) + '.'
+      : 'Service en continu, ' + detail + '.',
+    creneaux: [L ? 'Livraison ' + heure(L.debut) + ' – ' + heure(L.fin) : '',
+      E ? 'À emporter ' + heure(E.debut) + ' – ' + heure(E.fin) : ''].filter(Boolean).join(' · '),
+    plageLivraison: L ? 'de ' + heure(L.debut) + ' à ' + heure(L.fin) : PHRASES_HORAIRES.plageLivraison,
+    apresLivraison: apres,
+    cgvSalle: uniforme
+      ? (tous ? 'tous les jours ' + plage(ref.ouverture, ref.fermeture)
+        : plage(ref.ouverture, ref.fermeture) + ', tous les jours ' + sauf)
+      : detail,
+    cgvEmporter: 'à emporter</strong> ' + (E ? 'de ' + heure(E.debut) + ' à ' + heure(E.fin) : '')
+  };
+
+  const marqueurs = {
+    'band-jours': '<span data-count="' + ouverts.length + '">' + ouverts.length + '</span>j/7',
+    'band-jours-l': tous ? 'Ouvert toute la semaine' : 'Fermé ' + listeJours(fermes),
+    'band-ouverture': heure(ouverts.map((j) => h.jours[j].ouverture)
+      .sort((a, b) => minutes(a) - minutes(b))[0])
+  };
+  for (const j of ORDRE_JOURS) {
+    const x = h.jours[j];
+    marqueurs['jour-' + j] = x.ferme ? 'Fermé' : heureTableau(x.ouverture) + ' – ' + heureTableau(x.fermeture);
+  }
+
+  // pour Google : les jours aux mêmes heures, groupés
+  const EN = { lundi: 'Monday', mardi: 'Tuesday', mercredi: 'Wednesday', jeudi: 'Thursday',
+    vendredi: 'Friday', samedi: 'Saturday', dimanche: 'Sunday' };
+  const specs = [];
+  for (const j of ouverts) {
+    const x = h.jours[j];
+    let s = specs.find((y) => y.opens === x.ouverture && y.closes === x.fermeture);
+    if (!s) {
+      s = { '@type': 'OpeningHoursSpecification', dayOfWeek: [], opens: x.ouverture, closes: x.fermeture };
+      specs.push(s);
+    }
+    s.dayOfWeek.push(EN[j]);
+  }
+
+  return { phrases, marqueurs, google: specs, detail, resumeLlms: phrases.resume.replace(/^Ouvert /, '') };
+}
 const decimal = (c) => (c / 100).toFixed(2);
 
 /* Comment la FAQ nomme chaque famille de pizzas. Une famille absente d'ici
@@ -204,7 +357,7 @@ function reecrireCarte(html, v) {
       // prix à l'unité : plats et suppléments, dans l'ordre de lecture
       const lus = lirePlats(corps);
       let rang = 0;
-      corps = corps.replace(/<article class="item">[\s\S]*?<\/article>/g, (article) => {
+      corps = corps.replace(/<article class="item"[^>]*>[\s\S]*?<\/article>/g, (article) => {
         if (!/class="item__name">/.test(article)) return article;
         const lu = lus[rang++];
         if (!lu || typeof lu.prix !== 'number') return article;
@@ -229,6 +382,55 @@ function reecrireMarqueurs(html, valeurs) {
     });
 }
 
+/** Les phrases d'horaires qui changent, en paires [d'origine, du jour]. */
+function pairesHoraires(phrases) {
+  return Object.keys(PHRASES_HORAIRES)
+    .filter((k) => phrases[k] !== PHRASES_HORAIRES[k])
+    .map((k) => [PHRASES_HORAIRES[k], phrases[k]]);
+}
+
+/* La zone de livraison telle qu'elle est décrite dans les pages, avec la
+   zone d'origine. Une zone modifiée devient la liste de ses villes. */
+const PHRASES_ZONE = [
+  'Nantes et les communes limitrophes, jusqu’à Saint-Herblain et Saint-Sébastien-sur-Loire',
+  'Nantes et communes limitrophes, jusqu’à Saint-Herblain et Saint-Sébastien-sur-Loire',
+  'Nantes et ses communes limitrophes',
+  'Nantes et les communes limitrophes',
+  'Nantes et communes limitrophes'
+];
+
+const villes = (communes) => communes.map((c) => c.nom)
+  .filter((n, i, t) => t.indexOf(n) === i);
+const liste = (noms) => noms.length === 1 ? noms[0]
+  : noms.slice(0, -1).join(', ') + ' et ' + noms[noms.length - 1];
+
+function pairesZone(communes, origine) {
+  const cle = (l) => l.map((c) => c.cp + ' ' + c.nom).sort().join('|');
+  if (!communes.length || cle(communes) === cle(origine || [])) return [];
+  const texte = liste(villes(communes));
+  return PHRASES_ZONE.map((ph) => [ph, texte]);
+}
+
+/**
+ * Applique des paires [ancien, neuf] — les plus longues d'abord, pour qu'une
+ * phrase courte ne coupe pas une phrase longue qui la contient.
+ * @returns {{texte:string, n:number}}
+ */
+function remplacerPaires(texte, paires) {
+  let n = 0;
+  for (const [ancien, neuf] of paires.slice().sort((a, b) => b[0].length - a[0].length)) {
+    const morceaux = texte.split(ancien);
+    n += morceaux.length - 1;
+    texte = morceaux.join(neuf);
+  }
+  return { texte, n };
+}
+
+/** Compatibilité : les phrases d'horaires seules. */
+function remplacerPhrases(texte, phrases) {
+  return remplacerPaires(texte, pairesHoraires(phrases)).texte;
+}
+
 /** Texte lisible d'un fragment HTML, pour les réponses lues par Google. */
 function texte(fragment) {
   return fragment.replace(/<[^>]+>/g, '')
@@ -245,7 +447,7 @@ function texte(fragment) {
  * FAQ visible, une fois ses montants remplacés : elles ne peuvent plus
  * diverger.
  */
-function reecrireDonneesGoogle(html, v, coord) {
+function reecrireDonneesGoogle(html, v, coord, horairesGoogle, communes) {
   return html.replace(
     /(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/,
     (tout, ouverture, json, fermeture) => {
@@ -262,6 +464,18 @@ function reecrireDonneesGoogle(html, v, coord) {
         if (types.indexOf('Restaurant') !== -1) {
           n.telephone = coord.international;
           n.email = coord.email;
+          if (horairesGoogle) n.openingHoursSpecification = horairesGoogle;
+          if (n.address) {
+            n.address.streetAddress = coord.rue;
+            n.address.postalCode = coord.cp;
+            n.address.addressLocality = coord.ville;
+          }
+          // Des coordonnées GPS fausses enverraient les clients à l'ancienne
+          // adresse : après un déménagement, on les retire plutôt.
+          if (coord.demenage) delete n.geo;
+          if (communes && communes.length) {
+            n.areaServed = villes(communes).map((nom) => ({ '@type': 'City', name: nom }));
+          }
           for (const a of [].concat(n.potentialAction || [])) {
             const ps = a.priceSpecification;
             if (ps && ps['@type'] === 'DeliveryChargeSpecification') {
@@ -366,34 +580,52 @@ function appliquer(o) {
   }
   pilotage = normaliser(pilotage);
 
-  const v = carteEnVigueur(lireJson('assets/data/carte.json'), pilotage);
+  const carte = lireJson('assets/data/carte.json');
+  const v = carteEnVigueur(carte, pilotage);
   const coord = coordonnees(pilotage);
+  const h = textesHoraires(horairesEnVigueur(pilotage, (carte.livraison || {}).creneaux));
 
   // 1. l'accueil : carte, marqueurs, puis données Google (qui relisent la FAQ)
   const accueil = path.join(racine, 'index.html');
   let html = fs.readFileSync(accueil, 'utf8');
   html = reecrireCarte(html, v);
-  html = reecrireMarqueurs(html, marqueurs(v));
-  html = reecrireDonneesGoogle(html, v, coord);
+  // Les textes que le gérant a réécrits. Un texte non modifié garde son
+  // balisage d'origine (le nom du restaurant en gras) : on n'y touche pas.
+  const tx = textes(pilotage);
+  const ecrits = {
+    'texte-accueil': tx.modifies.accueil ? echapper(tx.accueil) : null,
+    'texte-maison': tx.modifies.maison ? echapper(tx.maison) : null,
+    annonce: tx.annonce ? echapper(tx.annonce) : null
+  };
+  if (tx.annonce) {
+    html = html.replace('<div class="annonce" id="annonce" hidden>',
+      '<div class="annonce" id="annonce" role="status">');
+  }
+  html = reecrireMarqueurs(html, Object.assign(marqueurs(v), h.marqueurs, ecrits));
+
+  // Tout ce qui s'écrit en toutes lettres à plusieurs endroits : téléphone,
+  // e-mail, adresse, horaires, zone de livraison. Les données Google passent
+  // après, puisqu'elles recopient la FAQ visible une fois corrigée.
+  const paires = [].concat(
+    remplacements(coord),
+    remplacementsAdresse(coord),
+    pairesHoraires(h.phrases),
+    pairesZone(v.livraison.communes, (carte.livraison || {}).communes)
+  );
+  const r0 = remplacerPaires(html, paires);
+  html = reecrireDonneesGoogle(r0.texte, v, coord, h.google, v.livraison.communes);
   fs.writeFileSync(accueil, html);
 
-  // 2. les coordonnées, partout
-  const r = remplacements(coord);
-  let fichiers = 0;
-  let total = 0;
-  if (r.length) {
-    for (const f of fichiersServis(racine)) {
-      let s = fs.readFileSync(f, 'utf8');
-      let n = 0;
-      for (const [ancien, neuf] of r) {
-        const morceaux = s.split(ancien);
-        n += morceaux.length - 1;
-        s = morceaux.join(neuf);
-      }
-      if (n) { fs.writeFileSync(f, s); fichiers++; total += n; }
-    }
+  // les autres pages et scripts servis
+  let fichiers = r0.n ? 1 : 0;
+  let total = r0.n;
+  for (const f of fichiersServis(racine)) {
+    if (f === accueil) continue;
+    const avant = fs.readFileSync(f, 'utf8');
+    const r = remplacerPaires(avant, paires);
+    if (r.n) { fs.writeFileSync(f, r.texte); fichiers++; total += r.n; }
   }
-  return { fichiers, remplacements: total, coordonnees: coord, livraison: v.livraison };
+  return { fichiers, remplacements: total, coordonnees: coord, livraison: v.livraison, horaires: h };
 }
 
 if (require.main === module) {
@@ -415,5 +647,6 @@ if (require.main === module) {
   }
 }
 
-module.exports = { appliquer, carteEnVigueur, phrasePrix, phraseSupplements, marqueurs,
+module.exports = { appliquer, textesHoraires, PHRASES_HORAIRES, PHRASES_ZONE, remplacerPhrases,
+  remplacerPaires, pairesZone, carteEnVigueur, phrasePrix, phraseSupplements, marqueurs,
   reecrireCarte, reecrireMarqueurs, reecrireDonneesGoogle, remplacements };

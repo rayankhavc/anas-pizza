@@ -216,6 +216,65 @@ ok(enEssai(aParis(12, 3, 0)) === true && (function () {
   return enEssai(aParis(12, 3, 0)) === false;
 })(), 'sans date d’essai, rien n’est ouvert hors créneau');
 
+console.log('\n── horaires réglés dans l’espace de gestion ──');
+{
+  const { pourquoiFerme } = require('../api/_panier');
+  // Le 10 août 2026 est un lundi. Le lundi est déclaré fermé ; le mardi, la
+  // salle n'ouvre qu'à 18h et ferme à 23h ; les autres jours, 11h30 – 2h.
+  const jour = (o, f) => ({ ferme: false, ouverture: o, fermeture: f });
+  const P = { horaires: {
+    jours: {
+      lundi: { ferme: true, ouverture: '11:30', fermeture: '02:00' },
+      mardi: jour('18:00', '23:00'), mercredi: jour('11:30', '02:00'),
+      jeudi: jour('11:30', '02:00'), vendredi: jour('11:30', '02:00'),
+      samedi: jour('11:30', '02:00'), dimanche: jour('11:30', '02:00')
+    },
+    livraison: { debut: '11:30', fin: '00:00' },
+    emporter: { debut: '11:30', fin: '01:30' }
+  } };
+  ok(pourquoiFerme('livraison', aParis(10, 20, 0), P) === 'salle',
+    'le lundi déclaré fermé ne prend aucune livraison');
+  ok(pourquoiFerme('emporter', aParis(10, 1, 0), P) === null,
+    'mais lundi 1h du matin, c’est encore la soirée du dimanche : ouvert');
+  ok(pourquoiFerme('emporter', aParis(11, 1, 0), P) === 'salle',
+    'mardi 1h du matin, c’est la nuit du lundi fermé : rien');
+  ok(pourquoiFerme('livraison', aParis(11, 12, 0), P) === 'salle',
+    'le mardi, rien avant l’ouverture de 18h');
+  ok(pourquoiFerme('livraison', aParis(11, 19, 0), P) === null, 'mardi 19h : ouvert');
+  ok(pourquoiFerme('livraison', aParis(11, 23, 30), P) === 'salle',
+    'mardi 23h30 : le créneau de livraison court encore, mais la salle a fermé');
+  ok(pourquoiFerme('livraison', aParis(12, 0, 30), P) === 'creneau',
+    'hors créneau, la raison donnée reste le créneau');
+
+  let refus = '';
+  try {
+    calculer([{ plat: 'tikka', taille: 'large', quantite: 1, supplements: [] }],
+      'emporter', aParis(10, 20, 0), P);
+  } catch (e) { refus = e.message; }
+  ok(/fermé/.test(refus), 'le client lit que le restaurant est fermé', refus);
+
+  ok(pourquoiFerme('livraison', aParis(10, 20, 0), { horaires: {
+    livraison: { debut: '11:30', fin: '00:00' }, emporter: { debut: '11:30', fin: '01:30' } } }) === null,
+    'sans jours réglés, aucune règle de salle ne s’ajoute aux créneaux');
+}
+
+console.log('\n── zone de livraison réglée dans l’espace de gestion ──');
+{
+  const Z = { zone: [{ cp: '44300', nom: 'Nantes' }, { cp: '44400', nom: 'Rezé' }] };
+  let r = '';
+  try {
+    verifierAdresse({ nom: 'Dupont', telephone: '0612345678', rue: '3 rue des Olivettes',
+      codePostal: '44000' }, Z);
+  } catch (e) { r = e.message; }
+  ok(/ne livrons pas/.test(r), 'un code postal retiré de la zone est refusé', r);
+  const rz = verifierAdresse({ nom: 'Dupont', telephone: '0612345678', rue: '3 rue du Port',
+    codePostal: '44400' }, Z);
+  ok(rz.ville === 'Rezé', 'un code postal ajouté est accepté, avec sa ville', rz.ville);
+  const emp = verifierAdresse({ nom: 'Dupont', telephone: '0612345678' }, Z, { emporter: true });
+  ok(emp.codePostal === '44000' && /Retrait sur place/.test(emp.rue),
+    'l’emporter ne dépend pas de la zone, même sans le code postal du restaurant');
+}
+
 carte().livraison.essaiJusqua = ESSAI_REEL;
 
 // rouvert pour la suite, qui parle de tickets et non d'horaires
