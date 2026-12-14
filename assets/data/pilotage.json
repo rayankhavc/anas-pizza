@@ -14,12 +14,13 @@
     "supp:legumes-oeuf": 150,
     "cat:originale:large": 1390,
     "plat:mozzarella-sticks": 590,
-    "plat:maxi-tenders": 690
+    "plat:maxi-tenders": 690,
+    "plat:bouteille-d-eau": 150
   },
   "livraison": {
     "minimum": 1380,
     "frais": 245
   },
-  "maj": "2026-12-14T11:19:02.767Z",
+  "maj": "2026-12-14T11:19:10.321Z",
   "par": "gérant"
 }
