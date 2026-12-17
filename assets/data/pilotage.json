@@ -3,7 +3,9 @@
     "ouvert": true,
     "motif": ""
   },
-  "ruptures": [],
+  "ruptures": [
+    "4-fromages"
+  ],
   "prix": {
     "cat:tomate:large": 1490,
     "cat:creme:large": 1490,
@@ -85,6 +87,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T13:02:24.169Z",
+  "maj": "2026-12-17T13:03:15.519Z",
   "par": "gérant"
 }
