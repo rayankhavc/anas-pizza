@@ -17,7 +17,8 @@
     "plat:maxi-tenders": 690,
     "plat:bouteille-d-eau": 150,
     "cat:veggie:medium": 790,
-    "cat:tradition:medium": 790
+    "cat:tradition:medium": 790,
+    "cat:signature:large": 1490
   },
   "livraison": {
     "minimum": 1380,
@@ -81,6 +82,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T13:01:02.911Z",
+  "maj": "2026-12-17T13:01:27.209Z",
   "par": "gérant"
 }
