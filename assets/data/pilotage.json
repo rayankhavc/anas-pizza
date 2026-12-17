@@ -19,7 +19,8 @@
     "cat:veggie:medium": 790,
     "cat:tradition:medium": 790,
     "cat:signature:large": 1490,
-    "cat:originale:medium": 899
+    "cat:originale:medium": 899,
+    "cat:creme:medium": 890
   },
   "livraison": {
     "minimum": 1380,
@@ -83,6 +84,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T13:01:48.054Z",
+  "maj": "2026-12-17T13:02:01.549Z",
   "par": "gérant"
 }
