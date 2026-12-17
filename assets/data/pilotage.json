@@ -18,7 +18,8 @@
     "plat:bouteille-d-eau": 150,
     "cat:veggie:medium": 790,
     "cat:tradition:medium": 790,
-    "cat:signature:large": 1490
+    "cat:signature:large": 1490,
+    "cat:originale:medium": 899
   },
   "livraison": {
     "minimum": 1380,
@@ -82,6 +83,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T13:01:27.209Z",
+  "maj": "2026-12-17T13:01:48.054Z",
   "par": "gérant"
 }
