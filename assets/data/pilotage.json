@@ -15,7 +15,8 @@
     "cat:originale:large": 1390,
     "plat:mozzarella-sticks": 690,
     "plat:maxi-tenders": 690,
-    "plat:bouteille-d-eau": 150
+    "plat:bouteille-d-eau": 150,
+    "cat:veggie:medium": 790
   },
   "livraison": {
     "minimum": 1380,
@@ -79,6 +80,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T13:00:26.517Z",
+  "maj": "2026-12-17T13:00:46.540Z",
   "par": "gérant"
 }
