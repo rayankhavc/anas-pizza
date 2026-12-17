@@ -21,6 +21,56 @@
     "minimum": 1380,
     "frais": 245
   },
-  "maj": "2026-12-14T11:34:41.000Z",
+  "etablissement": {},
+  "horaires": {
+    "jours": {
+      "lundi": {
+        "ferme": false,
+        "ouverture": "11:30",
+        "fermeture": "01:00"
+      },
+      "mardi": {
+        "ferme": false,
+        "ouverture": "11:30",
+        "fermeture": "01:00"
+      },
+      "mercredi": {
+        "ferme": false,
+        "ouverture": "11:30",
+        "fermeture": "01:00"
+      },
+      "jeudi": {
+        "ferme": false,
+        "ouverture": "11:30",
+        "fermeture": "01:00"
+      },
+      "vendredi": {
+        "ferme": false,
+        "ouverture": "11:30",
+        "fermeture": "01:00"
+      },
+      "samedi": {
+        "ferme": false,
+        "ouverture": "11:30",
+        "fermeture": "01:00"
+      },
+      "dimanche": {
+        "ferme": false,
+        "ouverture": "11:30",
+        "fermeture": "00:45"
+      }
+    },
+    "livraison": {
+      "debut": "11:30",
+      "fin": "00:00"
+    },
+    "emporter": {
+      "debut": "11:30",
+      "fin": "00:45"
+    }
+  },
+  "textes": {},
+  "zone": null,
+  "maj": "2026-12-17T12:57:48.318Z",
   "par": "gérant"
 }
