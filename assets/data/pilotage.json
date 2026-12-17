@@ -13,7 +13,7 @@
     "supp:supplement-viande": 245,
     "supp:legumes-oeuf": 150,
     "cat:originale:large": 1390,
-    "plat:mozzarella-sticks": 590,
+    "plat:mozzarella-sticks": 690,
     "plat:maxi-tenders": 690,
     "plat:bouteille-d-eau": 150
   },
@@ -79,6 +79,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T12:59:24.823Z",
+  "maj": "2026-12-17T12:59:56.814Z",
   "par": "gérant"
 }
