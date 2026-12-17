@@ -8,7 +8,7 @@
     "cat:tomate:large": 1490,
     "cat:creme:large": 1490,
     "cat:tradition:large": 1290,
-    "cat:veggie:large": 1290,
+    "cat:veggie:large": 1590,
     "supp:supplement-fromage": 190,
     "supp:supplement-viande": 245,
     "supp:legumes-oeuf": 150,
@@ -79,6 +79,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T12:59:56.814Z",
+  "maj": "2026-12-17T13:00:16.796Z",
   "par": "gérant"
 }
