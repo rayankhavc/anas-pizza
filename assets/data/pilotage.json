@@ -19,7 +19,7 @@
   },
   "livraison": {
     "minimum": 1380,
-    "frais": 245
+    "frais": 299
   },
   "etablissement": {
     "telephone": "0972115335",
@@ -79,6 +79,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T12:58:50.674Z",
+  "maj": "2026-12-17T12:59:23.647Z",
   "par": "gérant"
 }
