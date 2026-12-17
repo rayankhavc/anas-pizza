@@ -21,7 +21,15 @@
     "minimum": 1380,
     "frais": 245
   },
-  "etablissement": {},
+  "etablissement": {
+    "telephone": "0972115335",
+    "email": "anas.pizza.original@gmail.com",
+    "adresse": {
+      "rue": "10 allée Duguay Trouin",
+      "cp": "44000",
+      "ville": "Nantes"
+    }
+  },
   "horaires": {
     "jours": {
       "lundi": {
@@ -71,6 +79,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T12:57:48.318Z",
+  "maj": "2026-12-17T12:58:50.674Z",
   "par": "gérant"
 }
