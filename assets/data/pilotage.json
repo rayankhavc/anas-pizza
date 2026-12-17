@@ -20,7 +20,8 @@
     "cat:tradition:medium": 790,
     "cat:signature:large": 1490,
     "cat:originale:medium": 899,
-    "cat:creme:medium": 890
+    "cat:creme:medium": 890,
+    "cat:tomate:medium": 890
   },
   "livraison": {
     "minimum": 1380,
@@ -84,6 +85,6 @@
   },
   "textes": {},
   "zone": null,
-  "maj": "2026-12-17T13:02:01.549Z",
+  "maj": "2026-12-17T13:02:24.169Z",
   "par": "gérant"
 }
